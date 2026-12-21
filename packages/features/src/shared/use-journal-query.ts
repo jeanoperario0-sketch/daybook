@@ -1,5 +1,7 @@
 import type {
+  BackupService,
   EventService,
+  MediaService,
   GoalService,
   GroceryService,
   HabitService,
@@ -47,6 +49,14 @@ export function useGoals(): GoalService {
 
 export function useEvents(): EventService {
   return useServices().app.events;
+}
+
+export function useMedia(): MediaService {
+  return useServices().app.media;
+}
+
+export function useBackup(): BackupService {
+  return useServices().app.backup;
 }
 
 const sameInputs = (a: DependencyList, b: DependencyList) =>

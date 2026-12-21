@@ -45,13 +45,13 @@ and Vitest compile them. Nothing is pre-built.
 
 | Package | Role | May depend on (workspace) |
 | --- | --- | --- |
-| `@daybook/core` | Domain primitives: `Result`, branded `EntityId`, `LocalDate`, `Clock`, `DomainError`; journal entry types, limits and text helpers. No framework, platform or browser APIs. | none |
+| `@daybook/core` | Domain primitives: `Result`, branded `EntityId`, `LocalDate`, `Clock`, `DomainError`; journal entry types, limits and text helpers; attachment types, file-type sniffing and media limits (`media.ts`). No framework, platform or browser APIs. | none |
 | `@daybook/repositories` | Persistence contracts: `Repository<T>`, `UnitOfWork`, `RepositoryError`, `JournalRepository` and its query types. | core |
-| `@daybook/application` | `UseCase` contract, `createApplicationServices`, `AppLockService` (lock state, PIN, recovery, database access, lock hooks), `AutoLockTimer`, `JournalService` and `EditorSession`. The only code that receives a data key. | core, repositories, security, database (storage in test helpers) |
+| `@daybook/application` | `UseCase` contract, `createApplicationServices`, `AppLockService` (lock state, PIN, recovery, database access, lock hooks), `AutoLockTimer`, `JournalService` and `EditorSession`, the module services, `MediaService` and `BackupService`. The only code that receives a data key or a content key. | core, repositories, security, database (storage in test helpers) |
 | `@daybook/database` | Driver contract, `DatabaseManager` (open, foreign keys, integrity checks, migrations, close), schema migrations, the SQL journal repository, the web SQLite WASM driver (`./web`), the Android SQLCipher bridge (`./native`) and test drivers (`./testing`). | core, repositories, security, storage |
 | `@daybook/security` | `KeyVault` (envelope encryption, PIN and recovery wraps, throttling), `DataKey`, Argon2id PIN KDF, recovery-key format, PIN policy, AES-GCM helpers, web device key. See [SECURITY.md](SECURITY.md). | core, storage |
-| `@daybook/storage` | `KeyValueStore` for small preferences, and `IdbStore`, a minimal IndexedDB record store used for ciphertext. Not for plaintext personal records. | core |
-| `@daybook/platform` | Platform detection and `createPlatformAdapters`, which picks the preference store and the security stack (vault, device key, database driver) per platform, or reports why encrypted storage is unavailable. | core, storage, security, database |
+| `@daybook/storage` | `KeyValueStore` for small preferences, `IdbStore`, a minimal IndexedDB record store used for ciphertext, and `BlobStore`, the contract for encrypted attachment files (IndexedDB and memory implementations). Not for plaintext personal records. | core |
+| `@daybook/platform` | Platform detection and `createPlatformAdapters`, which picks the preference store, the security stack (vault, device key, database driver) and the media stack (file store, image processor, camera, storage persistence, file saving) per platform, or reports why encrypted storage is unavailable. | core, storage, security, database |
 | `@daybook/ui` | Design tokens (`tokens.css`), `cn`, shadcn/ui components. No domain knowledge. | none |
 | `@daybook/features` | Feature modules, the services context, shared states and toasts, the security UI (`SecurityGate`, lock screen, setup, recovery). Uses repositories for types only. | core, application, repositories, security, ui |
 | `@daybook/web` | Application shell. Builds routes and navigation from the feature registry. | any |
@@ -127,6 +127,11 @@ inputs as arguments so tests can simulate every platform.
   `{ supported: false, reason }`. Android uses the `DaybookSecurity` (Keystore) and
   `DaybookDatabase` (SQLCipher) Capacitor plugins; the web uses Web Crypto, IndexedDB and SQLite
   WASM. There is no plaintext fallback.
+- `media`: `support` (`{ files: BlobStore, images: ImageProcessor }`, or null where attachments
+  cannot be stored), `persistence` (browser storage that can be evicted, or app-private storage),
+  `nativePhotos` (Android camera and photo picker, null in browsers) and `saveFile` (a download in
+  browsers, the system "save as" screen on Android). Attachments are offered only where the
+  encrypted database is.
 
 ## Data and security
 
@@ -245,6 +250,33 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   ticks, moods). `layoutDay` places overlapping timed events side by side in the hour grid.
   Linked records are read live from their modules; the calendar stores only its own events.
 
+## Attachments and backups
+
+- **Schema 5** (`schema/005-media.ts`) rebuilds `attachments`: owner (only `journal_entry` so far),
+  kind, name, MIME type on a fixed list, size, SHA-256, `file_id` and `thumbnail_id` (unique
+  UUIDs), width, height, duration, order, version and soft delete. Well-formed rows from version 4
+  are kept; others are dropped. The index count stays 29.
+- **Files outside SQLite.** `BlobStore` (`put`, `get`, `delete`, `list`) keyed by UUID holds
+  sealed bytes only: IndexedDB `daybook-files` on the web, the `DaybookFiles` plugin
+  (`files/attachments/<uuid>`) on Android, a map in tests. Sealing and keys are in SECURITY.md.
+- **`MediaService`** (`application/src/media`) is the only code that knows file ids. It validates
+  input (`core/media.ts`), asks the `ImageProcessor` (a canvas on the web and in the WebView) for a
+  re-encoded photo and thumbnail, writes files first and the row second (deleting the files if the
+  row fails), and returns `Attachment` values without file ids. `read` returns decrypted bytes and
+  the stored type, or a `missing` or `damaged` error. Purge after unlock deletes removed rows,
+  rows of deleted or never-saved owners, then their files, then any file no row refers to; files
+  being written are skipped.
+- **`BackupService`** (`application/src/backup`) writes and reads the `.daybook` format
+  (`backup-format.ts`). `dumpDatabase` and `replaceDatabase` (`database/src/backup-data.ts`) read
+  and replace every table except `security_settings` and `backup_history`, checking tables and
+  columns against the live schema and foreign keys before commit. Each backup is recorded in
+  `backup_history`.
+- **UI** (`features/src/media`, `settings/StorageSettings.tsx`): `AttachmentsPanel` in the journal
+  editor (add, take, record, prints, viewer, voice-note rows), `useAttachmentUrl` (decrypt to a
+  revoked-on-unmount `blob:` URL), `useRecorder` (`MediaRecorder`, time without pauses, microphone
+  released on stop or unmount) and `CameraSheet` (live camera through `getUserMedia`). Settings
+  has Storage (totals, persistence, Check files) and Backup (create, restore).
+
 ## PWA
 
 - Manifest: `apps/web/src/pwa/manifest.ts` (one source, used by the build and by tests).
@@ -262,10 +294,14 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
 - `apps/web/android/` is generated by `cap add android` and committed. Copied web assets and
   generated config files are git-ignored and recreated by `pnpm android:sync`.
 - Requirements from Capacitor 9: JDK 21, `compileSdk`/`targetSdk` 37, `minSdk` 26.
-- Own plugins, registered in `MainActivity`: `DaybookDatabase` (`database/`, SQLCipher) and
-  `DaybookSecurity` (`security/`, Keystore sealing and `FLAG_SECURE`). Instrumented tests are in
+- Own plugins, registered in `MainActivity`: `DaybookDatabase` (`database/`, SQLCipher),
+  `DaybookSecurity` (`security/`, Keystore sealing and `FLAG_SECURE`) and `DaybookFiles` (`files/`,
+  encrypted attachment files by UUID, discarding camera copies, saving backups through the system
+  "save as" screen). `@capacitor/camera` takes and chooses photos. The manifest asks for the
+  microphone (`RECORD_AUDIO`). Instrumented tests are in
   `app/src/androidTest/`.
-- Backups are disabled (`allowBackup="false"`, `data_extraction_rules.xml`).
+- Android backups are disabled (`allowBackup="false"`, `data_extraction_rules.xml`); Daybook's own
+  encrypted backup is the way to move data.
 
 ## UI conventions
 

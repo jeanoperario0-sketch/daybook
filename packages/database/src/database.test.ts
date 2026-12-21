@@ -439,6 +439,60 @@ describe('web SQLite WASM database', () => {
     await manager.close();
   });
 
+  it('upgrades a version 4 database to the media schema and keeps well-formed attachments', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    const v4 = new DatabaseManager(driver, schemaMigrations.slice(0, 4));
+    const db = await v4.open(keys.first);
+    const entry = '7a1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f60';
+    const photo = '7a1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f61';
+    const pdf = '7a1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f62';
+    const file = '7a1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f63';
+    await db.execute(
+      `INSERT INTO attachments (id, owner_type, owner_id, file_name, mime_type, byte_size, sha256,
+         storage_ref, created_at)
+       VALUES (?, 'journal_entry', ?, 'Beach.jpg', 'image/jpeg', 2048, ?, ?, 'x'),
+              (?, 'journal_entry', ?, 'Scan.pdf', 'application/pdf', 10, ?, 'not-a-file-id', 'x')`,
+      [photo, entry, 'a'.repeat(64), file.toUpperCase(), pdf, entry, 'b'.repeat(64)],
+    );
+    await v4.close();
+
+    const manager = new DatabaseManager(driver);
+    const upgraded = await manager.open(keys.again());
+    expect(
+      await upgraded.query(
+        'SELECT id, kind, name, mime_type, file_id, thumbnail_id FROM attachments',
+      ),
+    ).toEqual([
+      {
+        id: photo,
+        kind: 'photo',
+        name: 'Beach.jpg',
+        mime_type: 'image/jpeg',
+        file_id: file,
+        thumbnail_id: null,
+      },
+    ]);
+    // Only the types Daybook stores, and only file ids, never paths.
+    await expect(
+      upgraded.execute(
+        `INSERT INTO attachments (id, owner_type, owner_id, kind, name, mime_type, byte_size, sha256,
+           file_id, created_at, updated_at)
+         VALUES (?, 'journal_entry', ?, 'audio', 'Note', 'text/html', 1, ?, ?, 'x', 'x')`,
+        [pdf, entry, 'c'.repeat(64), '7a1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f64'],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      upgraded.execute(
+        `INSERT INTO attachments (id, owner_type, owner_id, kind, name, mime_type, byte_size, sha256,
+           file_id, created_at, updated_at)
+         VALUES (?, 'journal_entry', ?, 'audio', 'Note', 'audio/webm', 1, ?, '../../databases/daybook', 'x', 'x')`,
+        [pdf, entry, 'c'.repeat(64)],
+      ),
+    ).rejects.toThrow();
+    await manager.close();
+  });
+
   it('rolls back a failing migration and leaves the version unchanged', async () => {
     const { driver } = setup();
     const keys = keyPair();

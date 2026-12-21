@@ -7,6 +7,7 @@ export interface IdbStore {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
+  keys(): Promise<string[]>;
 }
 
 const request = <T>(req: IDBRequest<T>): Promise<T> =>
@@ -66,6 +67,8 @@ export const createIdbStore = (
     delete: async (key) => {
       await run('readwrite', (store) => store.delete(key));
     },
+    keys: async () =>
+      (await run('readonly', (store) => store.getAllKeys())).map((key) => String(key)),
   };
 };
 
@@ -80,5 +83,6 @@ export const createMemoryIdbStore = (): IdbStore => {
     delete: async (key) => {
       values.delete(key);
     },
+    keys: async () => [...values.keys()],
   };
 };

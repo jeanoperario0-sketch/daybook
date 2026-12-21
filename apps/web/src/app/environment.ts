@@ -29,6 +29,8 @@ export const assembleEnvironment = (
   const services = createApplicationServices({
     clock: systemClock,
     security: lockSupport(adapters),
+    // Attachments are only offered where the database itself is encrypted.
+    media: adapters.security.supported ? adapters.media.support : null,
   });
   return {
     services,
@@ -36,6 +38,11 @@ export const assembleEnvironment = (
     features: {
       app: services,
       appearance,
+      media: {
+        nativePhotos: adapters.media.nativePhotos,
+        persistence: adapters.media.persistence,
+        saveFile: adapters.media.saveFile,
+      },
       setSecureScreen: adapters.security.supported
         ? adapters.security.adapters.setSecureScreen
         : async () => undefined,

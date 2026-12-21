@@ -53,6 +53,14 @@ All AES-GCM operations use a fresh 96-bit random IV and bind the ciphertext to i
 associated data (`daybook/dek-wrap/pin/v1`, `daybook/dek-wrap/recovery/v1`,
 `daybook/device-seal/v1`, `daybook/db-image/v1`), so a ciphertext cannot be moved to another slot.
 
+### Content keys (attachments and backups)
+
+While Daybook is unlocked, two further keys are derived from the data key with HKDF-SHA256 (zero
+salt, info `daybook/attachments/v1` and `daybook/backup/v1`). Both are non-extractable AES-256-GCM
+Web Crypto keys, derived before the data key is handed to the database and destroyed, held only by
+`AppLockService`, and dropped when Daybook locks. A key used for files therefore never equals the
+database key, and nothing can export it.
+
 ### Argon2id settings
 
 | Setting | Value |
@@ -143,6 +151,65 @@ unencrypted storage. On the web it requires a secure context (HTTPS or localhost
 IndexedDB, Web Locks and WebAssembly; if any is missing, the app shows "Daybook cannot open" with
 the missing capability. iOS is reported as unsupported.
 
+## Attachments
+
+Photos and voice notes are stored outside SQLite, one encrypted file each.
+
+- **Format:** one format byte, a fresh 96-bit IV, then AES-256-GCM ciphertext under the attachments
+  key. The associated data is `daybook/file/v1/<file id>`, so a file renamed to another id, or
+  swapped with another attachment's file, fails to decrypt.
+- **Names:** every file is stored under a random UUID. Nothing in a file name or path comes from the
+  person or the imported file. The UI never receives file ids or paths: it asks for an attachment
+  by its id and gets decrypted bytes, which it shows through a `blob:` URL revoked when the screen
+  closes.
+- **Where:** web: IndexedDB (`daybook-files`), ciphertext only. Android: `files/attachments/` in
+  Daybook's private storage, excluded from Android backup like the database. The native plugin
+  accepts only lower-case UUIDs as names, so it cannot be asked to read or write any other path.
+- **Integrity:** SQLite keeps each file's SHA-256 (of the plaintext) beside its id; "Check files"
+  decrypts every file and compares. A missing or damaged file is reported and never shown as
+  something else.
+- **Imported media is validated, never trusted:** the type is decided from the file's first bytes,
+  not its name or stated type. Only JPEG, PNG, WebP, GIF, AVIF and HEIC photos and WebM, Ogg and MP4
+  audio are accepted; SVG (which can carry script), HTML, PDFs and executables are refused.
+  Photos are decoded by the browser's image decoder and redrawn on a canvas, so what is stored is a
+  new JPEG or PNG made by Daybook: metadata, including EXIF location, is not carried over. Header
+  dimensions are checked (at most 80 megapixels) before decoding. Stored types are on a fixed list,
+  checked again by the database, and the bytes are served only with that stored type, so no file
+  can be opened as a page or run.
+- **Camera copies (Android):** the camera writes a temporary copy outside Daybook's control;
+  Daybook deletes it as soon as it has read it.
+- **Clean-up:** a removed attachment can be undone until the next unlock; then its row is deleted
+  first and its files after, so a failure leaves at worst an unused file, which the next sweep
+  removes. Files being written are protected from the sweep.
+
+## Backups
+
+A backup is one `.daybook` file:
+
+```
+"DAYBOOK-BACKUP\n" | header length (u32) | header JSON | records…
+header:  format, version 1, createdAt, recovery envelope (the data key wrapped by the recovery key)
+record:  type (u8) | length (u32) | IV | AES-256-GCM ciphertext under the backup key
+         associated data: daybook/backup/v1/<SHA-256 of the header>/<record index>/<type>
+records: 1 manifest (schema version and every table except security settings and backup
+         history), then one per file (id and plaintext bytes), then an end record with the count
+```
+
+- The backup key is derived from the data key, so opening a backup needs the recovery key that was
+  current when it was made: the person types it, it unwraps the data key from the header, and the
+  backup key is derived from that. A PIN alone cannot open a backup, and the file carries nothing
+  readable except the creation time.
+- The associated data binds each record to this header, its position and its type, so records
+  cannot be reordered, dropped, swapped between backups or have their header altered; a missing
+  end record means the file was cut short.
+- Restore decrypts and checks the whole file before changing anything: same schema version, only
+  known tables and columns, every file referenced by an attachment row and of the type that row
+  says. Files are re-encrypted under this device's attachments key, then one transaction replaces
+  the data, with foreign keys checked before it commits. The PIN, vault and security settings on
+  this device are not touched.
+- Backups are written only where the person chooses (a download, or Android's "save as" screen).
+  Daybook never sends them anywhere.
+
 ## Locking
 
 - The app **always starts locked**. Nothing is decrypted until the PIN or recovery key is entered.
@@ -159,6 +226,7 @@ the missing capability. iOS is reported as unsupported.
 - `android:allowBackup="false"`, and `data_extraction_rules.xml` excludes every domain from cloud
   backup and device-to-device transfer, so the database and vault never leave the device through
   Android backup.
+- Attachments are in `files/attachments/`, inside the excluded app storage.
 - The sealed vault is kept in Capacitor Preferences (SharedPreferences). It is ciphertext under the
   Keystore key.
 
@@ -177,11 +245,11 @@ the missing capability. iOS is reported as unsupported.
    by script, but the browser stores it in the profile on disk. Someone with a copy of the profile
    and the browser's own key protection (OS keychain) can use it.
 2. **Web: whole-image writes.** Every committed change re-encrypts and rewrites the entire database
-   image. Cost grows with database size; attachments must not be stored inline (see risk 5).
+   image. Cost grows with database size; attachments are stored as separate files for that reason.
 3. **Web: one tab at a time.** A second tab shows "Daybook is open in another tab."
 4. **Web: Web Locks are required.** Browsers without `navigator.locks` cannot run Daybook.
 5. **Android: instrumented tests not run.** `EncryptedDatabaseTest`, `KeystoreSealerTest` and
-   `JournalSearchTest` compile
+   `JournalSearchTest` compile, and the `DaybookFiles` plugin builds
    (`assembleDebugAndroidTest`) but have not run on a device or emulator. Run
    `./gradlew connectedDebugAndroidTest` with a device attached.
 6. **Android: StrongBox varies by device.** Devices without StrongBox use the TEE; a device with only
@@ -205,8 +273,11 @@ the missing capability. iOS is reported as unsupported.
 4. **A write that commits but fails to persist (web).** If encrypting or saving the image fails
    after SQLite has committed, the change is in memory but not on disk. The error reaches the
    caller, but there is no retry or "unsaved changes" warning yet.
-5. **Attachments.** The `attachments` table stores metadata; how file contents are encrypted is not
-   built yet and must not bypass the data key.
+5. **Decrypted attachments in memory.** A photo or voice note on screen is decrypted into memory
+   and held by the browser behind a `blob:` URL until the screen closes. Browsers may keep decoded
+   images in their caches for a while. Backups are built and restored wholly in memory.
 6. **Argon2id runs on the main thread.** Unlock freezes the UI for about a second on slower phones.
    Moving it to a Web Worker is planned.
 7. **No independent review.** This design has not had an external security review.
+8. **Backups depend on the recovery key.** Anyone with a backup file and the recovery key that was
+   current when it was made can read it. Creating a new recovery key does not change old backups.

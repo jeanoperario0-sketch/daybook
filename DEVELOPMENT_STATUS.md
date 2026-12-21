@@ -1,64 +1,81 @@
 # Daybook development status
 
-**Current phase:** Phase 5 (Calendar, Mood Tracker, Habits and Goals): complete, awaiting approval
+**Current phase:** Phase 6 (Media and attachment management): complete, awaiting approval
 **Last updated:** 2026-12-21
-**Branch:** `feature/phase-5-tracking` (from `feature/phase-4-productivity`, not merged)
+**Branch:** `feature/phase-6-media` (from `feature/phase-5-tracking`, not merged)
 
 Security design, platform limitations and unresolved risks: [SECURITY.md](SECURITY.md).
-Phases 3 (journal) and 4 (To-Do and Groceries) were approved on 2026-12-21; their acceptance
-evidence is in the Git history of this file.
+Phases 3, 4 and 5 were approved on 2026-12-21; their acceptance evidence is in the Git history of
+this file.
 
-## Phase 5 acceptance criteria
+## Phase 6 acceptance criteria
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| Historical records are preserved | Pass | Schema 4 rebuilds the mood, habit, goal and event tables and the migration test upgrades a version 3 database with data in each, keeping every row and passing `foreign_key_check`. Logging a mood again edits that day's one row; observations are kept beside it. Archiving a habit or goal keeps its logs, values and milestones; deleting is soft, with Undo, and purged only after the next unlock. Goal values are a log: the current value is the latest by date, so an earlier value can be added or removed without losing the others. |
-| Streak calculations are accurate | Pass | Core tests for every-day, chosen weekdays, times a week (ISO weeks) and every N days: current and longest runs, days off never breaking a run, today counting once ticked and never breaking a run before it ends, no days before the start date, a short first week, and a week that ended short breaking a times-a-week run. Service test checks week and month progress with missed days counted. |
-| Date handling is consistent | Pass | Every record is keyed by a local calendar day (`LocalDate`); events keep wall-clock times with no zone, so they stay at the same time after travel or a clock change. A service test ticks a habit at 23:30 and again at 00:30 on the device clock and finds two days; service tests refuse moods, ticks and goal values for days that have not come yet and ticks before a habit's start. Weeks are ISO weeks, starting on Monday. |
-| Progress calculations are tested | Pass | Core tests: goal progress in basis points for rising and falling targets (from the start value to the target), clamping, decimal values in thousandths, milestone share, completed goals at 100%, time elapsed toward the target date; habit completion share and week and month progress; mood week and month summaries (averages and counts per level). Repository tests check the stored current value after adding and removing updates. |
-| All modules work offline | Pass | `e2e/tracking.spec.ts` goes offline once the service worker controls the page, then logs a mood, creates and ticks a habit, creates a goal with a value and a milestone, adds an event, reloads, unlocks and finds them all on the dashboard and in the calendar month. The modules have no network code. |
-| Mobile and desktop layouts are responsive | Pass | The Playwright flow runs on Desktop Chrome and Pixel 7. Screens were reviewed in a headless browser at 1366 px (light and dark) and 412 px; the week view becomes a day-by-day agenda below 640 px. |
-
-### Mood policy
-
-A day has one primary mood. Logging again on the same day changes it; the screen sends the version
-it showed, so a change made elsewhere in the meantime is reported as a conflict instead of being
-overwritten. A partial unique index (`mood_entries_one_per_day`, on the date where the row is not
-deleted) enforces one mood per day in the database. Anything else worth noting during the day is
-an observation: a time, a note and an optional mood of its own, kept under the day's mood. Summaries
-and the trend use primary moods only, so each day counts once. A mood can be logged or changed for
-any past day, never for a day that has not come yet.
+| Photos can be attached and viewed offline | Pass | `e2e/media.spec.ts` goes offline once the service worker controls the page, attaches a real PNG drawn by the browser (and has a fake one refused), checks that the thumbnail decoded, opens the photo full screen at its real size, removes it and undoes. UI tests cover adding several photos at once, refusals per file, the viewer, and a new entry that is discarded. |
+| Voice recording works on supported platforms | Pass (web); built, not run (Android) | The e2e test records from Chromium's fake microphone with pause and resume, saves, renames and plays the note. UI tests cover recording, a refused microphone, a browser that cannot record, and a recording that is saved when Daybook locks. Android uses the same `MediaRecorder` code in the WebView; the manifest asks for the microphone, and the APK builds, but it has not been run on a device. |
+| Files survive application restarts | Pass | The e2e test reloads the page, unlocks and finds the photo and voice note (still offline). Service tests build a fresh set of services over the same file store, unlock, and read each file back. |
+| Deleted files are cleaned up safely | Pass | Removing an attachment is soft, with Undo. After the next unlock its row and files are deleted; the e2e test counts the encrypted files in IndexedDB before and after. Service tests cover restored attachments that are kept, attachments of deleted entries, of entries never saved and of discarded entries, and an orphan file swept by "Check files". Files written while a row is not yet saved are never swept. |
+| Database metadata stays consistent | Pass | Files are written before the row and deleted again if the row cannot be saved (service test). The schema keeps `file_id` and `thumbnail_id` unique UUIDs, the type on a short list, sizes positive and the hash 64 hex characters; the migration test upgrades a version 4 database, keeping a well-formed attachment and dropping a PDF, an HTML type and a path-like file id. Missing or damaged files are reported, not hidden; the row stays until the person removes it. Restore checks `foreign_key_check` before it commits. |
 
 ### Requirements checklist
 
-- **Calendar** (`/calendar`): month grid, week and day views, chosen in the address
-  (`?view=month|week|day&date=`); previous, next and Today; arrow keys move between days in the
-  month. The week view is an hour grid on wider screens and a list of days on phones; the day view
-  is an hour grid with a line at the current time. Each day lists events, mood, habits done and due,
-  journal entries, tasks due and done, goal milestones and shopping lists. Marks in the month grid:
-  event, journal entry, task due, shopping list, and the mood level in the corner.
-- **Events:** title, all day or start and end times, end date for longer events, location and notes;
-  create from the button or by clicking an hour; edit; delete with Undo. Overlapping events share
-  the hour grid side by side.
-- **Linked records:** journal entries, tasks, shopping lists, moods, habit ticks and milestones are
-  read from their own tables for the dates shown. The calendar has no copies of them.
-- **Mood Tracker** (`/mood`): today's mood on a five-step scale with an optional note; changes
-  later in the day; observations; this week and this month (average and count per level); a monthly
-  trend line with gaps for days not logged, hover details and a table view; history; logging or
-  changing a past day, and removing a day's mood with Undo.
-- **Habits** (`/habits`): create, edit, archive and bring back, delete with Undo; schedules: every
-  day, chosen weekdays, a number of times a week, or every N days, from a start date; tick today
-  from the list; a 14-day tally per habit; detail page with current and longest run, this week, this
-  month's share, a month card where past days can be ticked or unticked, and recent ticks.
-- **Goals** (`/goals`): create and edit with title, description, start date and target date;
-  measurable goals (start value, target, unit, values logged by date with a note) or goals made of
-  milestones; milestones with due dates, inline edit, tick and remove; a progress rule with a tick
-  for the time elapsed; mark complete (offered when the target or every milestone is reached) and
-  reopen; archive and bring back; delete with Undo; milestones due in the next 30 days, overdue
-  included.
-- **Dashboard:** today's mood (one tap to log), habits due today with ticks and the done count,
-  today's events with the next one coming, tasks due and entries, active goals with progress, and
-  upcoming milestones.
+- **Photos:** Add photos (several at once) from a file picker; Take photo with the Android camera,
+  a live camera inside the page in browsers, or the browser's capture input where there is no
+  camera access; prints in a grid; full-screen viewer with previous, next, arrow keys and Remove;
+  remove with Undo. Types are checked from the file's first bytes (JPEG, PNG, WebP, GIF, AVIF,
+  HEIC); SVG, HTML and anything else is refused whatever its name or stated type. Input up to
+  40 MB and 80 megapixels (read from the header before decoding). Photos are re-encoded through a
+  canvas to at most 2560 px on the long edge (JPEG at 0.85; PNG and GIF stay PNG), which also
+  removes EXIF and location data, and a 480 px JPEG thumbnail is made.
+- **Voice notes:** record, pause and resume (where `MediaRecorder.pause` exists), stop and save,
+  discard; running time; stops by itself at 60 minutes; saved when Daybook locks mid-recording;
+  play and pause, position slider, duration, rename inline, delete with Undo. WebM, Ogg and MP4
+  audio are kept; anything else is refused. Up to 80 MB.
+- **Storage:** each file is encrypted with AES-256-GCM under a key derived from the data key and
+  stored under a random UUID: IndexedDB on the web, Daybook's private `files/attachments` folder
+  on Android (written to a temporary name, then renamed). SQLite (schema 5) holds name, type,
+  size, dimensions, duration, hash, owner and the file ids. Screens never see file ids or paths;
+  they get decrypted bytes and make a `blob:` URL that is revoked when they close. Up to 40
+  attachments per entry.
+- **Clean-up:** removed attachments, attachments of deleted or never-saved entries, and files no
+  row refers to are deleted after the next unlock; "Check files" in Settings opens every file,
+  lists missing or damaged ones with a link to their entry, and clears unused files.
+- **Backup and restore:** Settings, Backup: one encrypted `.daybook` file with every module's data
+  and all attachments, saved through a download (web) or the system "save as" screen (Android).
+  It opens only with the recovery key. Restore replaces everything after a confirmation, keeps
+  this device's PIN and security settings, and changes nothing unless the whole file checks out.
+- **Settings, Storage:** totals, where files are kept, space used and available, and a button to
+  ask the browser to keep Daybook's storage (asked automatically on the first attachment).
+
+### Browser and platform restrictions
+
+These are real differences, not bugs to be fixed later.
+
+| Feature | Chromium (desktop, Android) | Firefox | Safari / iOS | Android app |
+| --- | --- | --- | --- | --- |
+| Add photos | Yes | Yes | Yes (web only) | Yes, system photo picker |
+| Take photo | Live camera in the page | Live camera in the page | Live camera in the page | System camera |
+| HEIC and AVIF photos | Decoded only if the browser can (Chromium: AVIF yes, HEIC no) | AVIF yes, HEIC no | Both | As the WebView (AVIF yes; HEIC on newer Android) |
+| Record voice notes | WebM/Opus | Ogg/Opus | MP4/AAC | WebM/Opus in the WebView |
+| Pause while recording | Yes | Yes | Yes | Yes |
+| Play a note recorded elsewhere | WebM, Ogg, MP4 | WebM, Ogg, MP4 | MP4; WebM on recent versions | WebM, Ogg, MP4 |
+| Storage kept on low space | Only after `persist()` is granted | Asks the person | Can be evicted after 7 days without use unless installed | App storage, kept until uninstall |
+
+- **iOS:** there is no iOS app, and the web app is not tested on iOS. Attachments need IndexedDB
+  and the encrypted database, so they appear only where the database works.
+- **Seeking in WebM recordings:** Chromium writes WebM without a duration. Daybook shows the
+  duration it measured while recording, but the position slider may not jump precisely in
+  some browsers until the note has played once.
+- **Photos a browser cannot decode** are refused with "could not be opened", not stored unreadable.
+- **Desktop "Take photo"** uses the webcam. Where no camera access is offered, the browser's file
+  input with `capture` is used, which on desktop opens a file picker.
+- **Android camera copies:** the camera plugin writes a temporary copy, which Daybook deletes
+  straight after reading it (`DaybookFiles.discardCaptures`). Photos chosen from the gallery stay
+  in the gallery: they are the person's own files.
+- **Backups** are built and restored in memory, so a very large collection of attachments needs
+  that much free memory. A backup can be restored only by the same version of Daybook's schema,
+  and only with the recovery key that was current when it was made.
 
 ## Security test coverage (Phase 2, unchanged)
 
@@ -106,40 +123,44 @@ any past day, never for a day that has not come yet.
 | `pnpm typecheck` | No errors |
 | `pnpm lint` | 0 errors, 0 warnings |
 | `pnpm format:check` | All files formatted |
-| `pnpm test` | 29 files, 305 tests passed |
-| `pnpm build` | Succeeded; 80 precached entries, no chunk-size warning |
-| `pnpm test:e2e` | 34 passed (17 tests × Desktop Chrome and Pixel 7) |
+| `pnpm test` | 34 files, 356 tests passed |
+| `pnpm build` | Succeeded; 82 precached entries |
+| `pnpm test:e2e` | 38 passed (19 tests × Desktop Chrome and Pixel 7) |
 | `cap sync android`, `./gradlew assembleDebug assembleDebugAndroidTest` | BUILD SUCCESSFUL |
 | `./gradlew connectedDebugAndroidTest` | Not run: no device or emulator |
 
-Screens were reviewed in a headless browser (light and dark, 1366 px and 412 px). That review found
-four problems, all fixed: on phones the mood mark covered the day number in the month grid (it now
-sits above the number), the calendar's previous and next buttons wrapped apart from the Today
-button, unticked past days of a times-a-week habit were drawn like a due day (they are now drawn
-faintly, since no single day is due), and the calendar listed habits on days that have not come yet.
+One full `pnpm test` run on a busy machine timed out in four whole-app UI tests; the rerun passed
+all 356. The web app's test timeout is now 15 seconds and Testing Library waits up to 3 seconds.
+
+Screens were reviewed in a browser (light and dark, 1280 px and 412 px), with real photos and a
+recording from the browser's microphone. The review found two problems, both fixed: a tall photo
+ran past the bottom of the full-screen viewer, and storage sizes over 1 GB were shown in MB.
 
 ## Outstanding issues
 
-1. **Run the Android instrumented tests** on a device or emulator. The task, grocery and tracking
-   repositories run on Android only through the bridge stand-in so far.
-2. **Android end-to-end** (setup, lock, journal, tasks, groceries, tracking) has not been exercised
-   in the APK.
-3. **Reminders** for tasks, habits, events and milestones are not part of this phase; Daybook sends
-   no notifications.
-4. **Repeating events** are not supported; an event happens once (it may span several days).
-5. **Time zones:** event times are wall-clock times without a zone, and days follow the device
-   clock. Someone who travels sees each event at the same local time, not converted. This is by
-   design for a personal diary, but it is not what a shared calendar would do.
-6. **Currency** is chosen per list from a short list of codes. Totals are never converted between
-   currencies.
-7. **Large databases on the web:** every write rewrites the encrypted image (SECURITY.md
-   limitation 2). Ticking many habits quickly in a large database will be slower.
-8. **Unresolved security risks** in [SECURITY.md](SECURITY.md#unresolved-risks), unchanged.
-9. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale.
-10. **Related changes outside the brief:** `useLiveQuery` takes up to eight sources, and a shared
-    unsaved-changes guard (`shared/unsaved-guard.tsx`) is used by the new editors.
+1. **Run the Android instrumented tests** on a device or emulator. Nothing on Android has been run
+   yet, including the new `DaybookFiles` plugin (file writes, the "save as" screen for backups,
+   discarding camera copies) and recording in the WebView. The plugin has no instrumented test of
+   its own.
+2. **Android end-to-end** (setup, lock, every module, attachments) has not been exercised in the
+   APK.
+3. **Backups are not scheduled.** A backup is made only when the person asks; Settings shows the
+   date of the last one.
+4. **Restore across schema versions** is refused. When the schema changes, restore will need to
+   migrate an older backup's tables.
+5. **Attachments on other records** (tasks, goals) are not offered; the schema allows only journal
+   entries as owners.
+6. **Reminders** for tasks, habits, events and milestones are not implemented.
+7. **Repeating events** are not supported.
+8. **Large databases on the web:** every write rewrites the encrypted database image (SECURITY.md
+   limitation 2). Attachments live outside it, so they do not add to that cost.
+9. **Unresolved security risks** in [SECURITY.md](SECURITY.md#unresolved-risks).
+10. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale.
+11. **Related changes outside the brief:** the "Coming later" note in Settings was replaced by the
+    Storage and Backup sections; `formatBytes` gained GB; UI tests replace jsdom's object URLs with
+    placeholders.
 
 ## Next step
 
-Phase 6 starts only after explicit approval. Proposed scope is in
+Phase 7 starts only after explicit approval. Proposed scope is in
 [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).

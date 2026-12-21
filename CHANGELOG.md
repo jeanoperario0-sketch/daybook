@@ -8,6 +8,20 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 6 photos: add several photos from a file picker, take a photo (Android camera, a live
+  camera in the browser), prints on the journal entry, a full-screen viewer with previous and
+  next, remove with Undo. Files are checked by content (SVG, HTML and other types refused),
+  limited to 40 MB and 80 megapixels, re-encoded to at most 2560 px without metadata, with a
+  thumbnail.
+- Phase 6 voice notes: record, pause and resume, stop and save or discard, stopping at 60 minutes
+  and saving when Daybook locks; play, position, rename and delete with Undo.
+- Encrypted attachment storage: AES-256-GCM files under random ids, in IndexedDB on the web and in
+  private app storage on Android (new `DaybookFiles` plugin); metadata and hashes in SQLite schema
+  5; missing and damaged files reported; removed and unused files deleted after the next unlock.
+- Settings, Storage: attachment totals, storage persistence and space, Check files.
+- Settings, Backup: one encrypted `.daybook` file with all data and attachments, opened only with
+  the recovery key; restore with confirmation, replacing everything except this device's PIN and
+  security settings.
 - Phase 5 Calendar: month, week and day views kept in the address, with previous, next and Today;
   events (all day or timed, one or several days, location and notes) created from a button or an
   hour, edited and deleted with Undo; overlapping events side by side; a current-time line; each

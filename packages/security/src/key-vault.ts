@@ -53,6 +53,41 @@ const PIN_WRAP_CONTEXT = 'daybook/dek-wrap/pin/v1';
 const RECOVERY_WRAP_CONTEXT = 'daybook/dek-wrap/recovery/v1';
 const RECOVERY_SALT_BYTES = 16;
 
+/** A data key wrapped by a recovery key. Safe to store anywhere: it opens only with that key. */
+export interface RecoveryEnvelope {
+  readonly salt: string;
+  readonly wrappedKey: SealedBox;
+}
+
+/**
+ * Opens a recovery envelope (from a backup) with a recovery key typed by the
+ * person. Works on any device and without the vault.
+ */
+export const openRecoveryEnvelope = async (
+  envelope: RecoveryEnvelope,
+  recoveryKey: string,
+): Promise<
+  | { readonly ok: true; readonly dataKey: DataKey }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid-recovery-key';
+      readonly detail: 'format' | 'checksum';
+    }
+  | { readonly ok: false; readonly reason: 'incorrect' }
+> => {
+  const parsed = await parseRecoveryKey(recoveryKey);
+  if (!parsed.ok) return { ok: false, reason: 'invalid-recovery-key', detail: parsed.error };
+  try {
+    const kek = await deriveRecoveryKek(parsed.bytes, fromBase64(envelope.salt));
+    const keyBytes = await openBytes(kek, envelope.wrappedKey, RECOVERY_WRAP_CONTEXT);
+    return { ok: true, dataKey: DataKey.adopt(keyBytes) };
+  } catch {
+    return { ok: false, reason: 'incorrect' };
+  } finally {
+    zeroize(parsed.bytes);
+  }
+};
+
 export type AttemptFailure =
   | {
       readonly ok: false;
@@ -258,6 +293,18 @@ export class KeyVault {
       } finally {
         zeroize(result.keyBytes);
       }
+    });
+  }
+
+  /**
+   * The data key as wrapped by the recovery key: ciphertext and salt only, no
+   * secret. A backup carries it so that the recovery key, and nothing else,
+   * opens the backup on any device.
+   */
+  recoveryEnvelope(): Promise<RecoveryEnvelope> {
+    return this.#exclusive(async () => {
+      const doc = await this.#load();
+      return { salt: doc.recovery.salt, wrappedKey: doc.recovery.wrappedKey };
     });
   }
 

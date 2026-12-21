@@ -1,5 +1,6 @@
 import { systemClock, type Clock } from '@daybook/core';
 import {
+  createAttachmentRepository,
   createEventRepository,
   createGoalRepository,
   createGroceryRepository,
@@ -8,7 +9,9 @@ import {
   createMoodRepository,
   createTodoRepository,
 } from '@daybook/database';
+import { BackupService } from './backup/backup-service';
 import { EventService } from './calendar/event-service';
+import { MediaService, type MediaSupport } from './media/media-service';
 import { GoalService } from './goals/goal-service';
 import { HabitService } from './habits/habit-service';
 import { MoodService } from './mood/mood-service';
@@ -21,6 +24,8 @@ import { TodoService } from './todo/todo-service';
 export interface ApplicationDependencies {
   readonly clock: Clock;
   readonly security: LockServiceSupport;
+  /** File storage and image processing for attachments; null where the platform has none. */
+  readonly media?: MediaSupport | null;
 }
 
 export interface ApplicationServices {
@@ -34,6 +39,10 @@ export interface ApplicationServices {
   readonly habits: HabitService;
   readonly goals: GoalService;
   readonly events: EventService;
+  /** Photos and voice notes. */
+  readonly media: MediaService;
+  /** Encrypted backup and restore. */
+  readonly backup: BackupService;
 }
 
 export const createApplicationServices = (
@@ -69,6 +78,13 @@ export const createApplicationServices = (
     createEventRepository(() => lock.database()),
     clock,
   );
+  const media = new MediaService(
+    createAttachmentRepository(() => lock.database()),
+    dependencies.media ?? null,
+    () => lock.contentKey('attachments'),
+    clock,
+  );
+  const backup = new BackupService(lock, media, clock);
   // Records deleted in an earlier session are removed for good once Daybook opens again.
   lock.addAfterUnlock(() => journal.purgeRemoved());
   lock.addAfterUnlock(() => todos.purgeRemoved());
@@ -77,5 +93,6 @@ export const createApplicationServices = (
   lock.addAfterUnlock(() => habits.purgeRemoved());
   lock.addAfterUnlock(() => goals.purgeRemoved());
   lock.addAfterUnlock(() => events.purgeRemoved());
-  return { clock, lock, journal, todos, groceries, moods, habits, goals, events };
+  lock.addAfterUnlock(() => media.purgeRemoved());
+  return { clock, lock, journal, todos, groceries, moods, habits, goals, events, media, backup };
 };

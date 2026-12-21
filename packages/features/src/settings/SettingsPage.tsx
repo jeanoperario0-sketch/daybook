@@ -16,6 +16,7 @@ import { formatWait, pinProblemMessage } from '../security/messages';
 import { useRequestNewRecoveryKey } from '../security/SecurityGate';
 import { useLockSnapshot, useServices, type Appearance } from '../shared/services-context';
 import { settingsModule } from './module';
+import { StorageSettings } from './StorageSettings';
 
 function Row({
   icon: Icon,
@@ -275,10 +276,7 @@ export default function SettingsPage() {
         </Row>
       </Card>
 
-      <h2 className="mt-10 mb-3 font-mono text-xs tracking-widest text-muted-foreground uppercase">
-        Coming later
-      </h2>
-      <Card className="p-5 text-muted-foreground">Data export arrives in a later release.</Card>
+      <StorageSettings />
     </div>
   );
 }

@@ -6,7 +6,15 @@ import {
   type DatabaseManager,
 } from '@daybook/database';
 import type { SettingsRepository } from '@daybook/repositories';
-import type { AttemptFailure, DataKey, KeyVault, PinProblem } from '@daybook/security';
+import {
+  ATTACHMENT_KEY_PURPOSE,
+  BACKUP_KEY_PURPOSE,
+  type AttemptFailure,
+  type DataKey,
+  type KeyVault,
+  type PinProblem,
+  type RecoveryEnvelope,
+} from '@daybook/security';
 
 export type LockStatus = 'starting' | 'unavailable' | 'needs-setup' | 'locked' | 'unlocked';
 export type LockReason = 'startup' | 'manual' | 'idle';
@@ -84,6 +92,8 @@ export class AppLockService {
   readonly #unlockHooks = new Set<() => Promise<unknown>>();
   #snapshot: LockSnapshot;
   #locking = false;
+  /** Non-extractable keys derived from the data key at unlock; dropped at lock. */
+  #contentKeys: { readonly attachments: CryptoKey; readonly backup: CryptoKey } | null = null;
 
   constructor(support: LockServiceSupport, clock: Clock = systemClock) {
     this.#support = support;
@@ -252,8 +262,26 @@ export class AppLockService {
     }
     if (this.#snapshot.status !== 'unlocked') return;
     this.#set({ status: 'locked', lockReason: reason });
+    this.#contentKeys = null;
     await this.#adapters().database.close();
     await this.#refreshAttempts();
+  }
+
+  /**
+   * The key that encrypts attachment files, or the one that encrypts backups.
+   * Both are non-extractable CryptoKeys: they can encrypt and decrypt, but
+   * their bytes cannot be read, logged or sent anywhere. Throws when locked.
+   */
+  contentKey(purpose: 'attachments' | 'backup'): CryptoKey {
+    this.#requireUnlocked();
+    if (!this.#contentKeys) throw new Error('Daybook is locked.');
+    return purpose === 'attachments' ? this.#contentKeys.attachments : this.#contentKeys.backup;
+  }
+
+  /** The data key wrapped by the recovery key (ciphertext only), for backups. */
+  recoveryEnvelope(): Promise<RecoveryEnvelope> {
+    this.#requireUnlocked();
+    return this.#adapters().vault.recoveryEnvelope();
   }
 
   /** The open database. Throws when locked: callers must not cache it across locks. */
@@ -272,7 +300,19 @@ export class AppLockService {
 
   async #openDatabase(key: DataKey): Promise<{ ok: true } | { ok: false; reason: 'busy' }> {
     try {
+      let keys: { attachments: CryptoKey; backup: CryptoKey };
+      try {
+        const [attachments, backup] = await Promise.all([
+          key.deriveKey(ATTACHMENT_KEY_PURPOSE),
+          key.deriveKey(BACKUP_KEY_PURPOSE),
+        ]);
+        keys = { attachments, backup };
+      } catch (error) {
+        key.destroy();
+        throw error;
+      }
       await this.#adapters().database.open(key);
+      this.#contentKeys = keys;
       return { ok: true };
     } catch (error) {
       if (error instanceof DatabaseBusyError) return { ok: false, reason: 'busy' };

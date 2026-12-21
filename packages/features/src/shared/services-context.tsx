@@ -10,12 +10,34 @@ export interface AppearanceControl {
   subscribe(listener: () => void): () => void;
 }
 
+/** Platform media abilities the screens use. Never exposes file locations. */
+export interface FeatureMedia {
+  /** Android: the device's camera and photo picker. Null in browsers, which use file inputs and getUserMedia. */
+  readonly nativePhotos: {
+    take(): Promise<Uint8Array | null>;
+    choose(): Promise<Uint8Array[]>;
+  } | null;
+  readonly persistence: {
+    readonly kind: 'browser' | 'app-private';
+    persisted(): Promise<boolean | null>;
+    request(): Promise<boolean>;
+    estimate(): Promise<{ usage: number; quota: number } | null>;
+  };
+  /** Saves an exported file where the person chooses (download, or Android's file picker). */
+  readonly saveFile: (
+    name: string,
+    bytes: Uint8Array,
+    type: string,
+  ) => Promise<'saved' | 'cancelled'>;
+}
+
 /** What feature UI may use. It never contains keys: only services and their safe snapshots. */
 export interface FeatureServices {
   readonly app: ApplicationServices;
   /** Blocks screenshots while sensitive screens are visible (Android). */
   readonly setSecureScreen: (enabled: boolean) => Promise<void>;
   readonly appearance: AppearanceControl;
+  readonly media: FeatureMedia;
 }
 
 const ServicesContext = createContext<FeatureServices | null>(null);

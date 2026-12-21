@@ -9,5 +9,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    // Whole-app tests unlock a real (in-memory) encrypted database; leave room on a busy machine.
+    testTimeout: 15_000,
   },
 });

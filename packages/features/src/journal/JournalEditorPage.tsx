@@ -39,6 +39,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
+import { AttachmentsPanel } from '../media/AttachmentsPanel';
 import { useServices } from '../shared/services-context';
 import { ErrorState, LoadingLines } from '../shared/states';
 import { useToast } from '../shared/toaster';
@@ -185,7 +186,7 @@ const FORMAT_TOOLS: readonly {
 function Editor({ session }: { session: EditorSession }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { content, state } = snapshot;
-  const { lock } = useServices().app;
+  const { lock, media } = useServices().app;
   const navigate = useNavigate();
   const toast = useToast();
   const journal = useJournal();
@@ -307,6 +308,8 @@ function Editor({ session }: { session: EditorSession }) {
     leaving.current = true;
     session.dispose();
     if (!snapshot.entry) {
+      // A new entry that was never saved takes its photos and voice notes with it.
+      void media.removeAllFor(id);
       void navigate('/journal');
       return;
     }
@@ -493,6 +496,8 @@ function Editor({ session }: { session: EditorSession }) {
             </>
           )}
         </div>
+
+        <AttachmentsPanel ownerId={snapshot.id} saved={snapshot.entry !== null} readOnly={locked} />
       </div>
 
       {/* Tools and actions */}

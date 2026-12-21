@@ -11,3 +11,6 @@ export * from './mood/mood-service';
 export * from './habits/habit-service';
 export * from './goals/goal-service';
 export * from './calendar/event-service';
+export * from './media/media-service';
+export * from './backup/backup-service';
+export { BACKUP_EXTENSION, BACKUP_MIME_TYPE } from './backup/backup-format';

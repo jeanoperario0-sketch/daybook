@@ -1,6 +1,7 @@
 import { err, ok, toLocalDate, type Clock, type LocalDate, type Result } from '@daybook/core';
 
-export type ServiceErrorKind = 'invalid' | 'not-found' | 'conflict' | 'failed';
+export type ServiceErrorKind =
+  'invalid' | 'not-found' | 'conflict' | 'failed' | 'missing' | 'damaged' | 'unsupported';
 
 /** A failure the UI can explain. `message` is written for the person using the app. */
 export interface ServiceError {

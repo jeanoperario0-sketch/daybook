@@ -41,6 +41,33 @@ export class DataKey {
     return importAesGcmKey(this.#require());
   }
 
+  /**
+   * A separate non-extractable AES-256-GCM key for one purpose, derived with
+   * HKDF-SHA-256. Attachments and backups use their own keys, so a ciphertext
+   * made for one purpose can never be opened as another.
+   */
+  async deriveKey(purpose: string): Promise<CryptoKey> {
+    const material = await globalThis.crypto.subtle.importKey(
+      'raw',
+      this.#require(),
+      'HKDF',
+      false,
+      ['deriveKey'],
+    );
+    return globalThis.crypto.subtle.deriveKey(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: new Uint8Array(32),
+        info: new TextEncoder().encode(purpose),
+      },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt'],
+    );
+  }
+
   /** SQLCipher raw-key literal (`x'…'`), which skips SQLCipher's passphrase KDF. */
   toSqlCipherKey(): string {
     return `x'${toHex(this.#require())}'`;

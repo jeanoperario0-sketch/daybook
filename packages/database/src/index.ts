@@ -12,3 +12,5 @@ export * from './mood-repository';
 export * from './habit-repository';
 export * from './goal-repository';
 export * from './event-repository';
+export * from './attachment-repository';
+export * from './backup-data';

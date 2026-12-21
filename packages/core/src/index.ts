@@ -12,3 +12,4 @@ export * from './mood';
 export * from './habits';
 export * from './goals';
 export * from './events';
+export * from './media';

@@ -1,6 +1,7 @@
 import { Preferences } from '@capacitor/preferences';
 import { createMemoryStore, createWebStorageStore, type KeyValueStore } from '@daybook/storage';
 import type { PlatformInfo } from './detect';
+import { createMediaAdapters, type MediaAdapters } from './media';
 import { createSecurityAdapters, type SecuritySupport } from './security-adapters';
 
 /**
@@ -12,6 +13,8 @@ export interface PlatformAdapters {
   /** Non-sensitive UI preferences only. Personal data goes to the encrypted database. */
   readonly preferences: KeyValueStore;
   readonly security: SecuritySupport;
+  /** Attachment files, photo processing and capture, storage persistence, saving exports. */
+  readonly media: MediaAdapters;
 }
 
 /** Key-value store backed by Capacitor Preferences (SharedPreferences on Android). */
@@ -38,9 +41,10 @@ const webPreferences = (): KeyValueStore => {
 
 export const createPlatformAdapters = (
   platform: PlatformInfo,
-  overrides: Partial<Pick<PlatformAdapters, 'security'>> = {},
+  overrides: Partial<Pick<PlatformAdapters, 'security' | 'media'>> = {},
 ): PlatformAdapters => ({
   platform,
   preferences: platform.isNative ? createCapacitorPreferencesStore() : webPreferences(),
   security: overrides.security ?? createSecurityAdapters(platform),
+  media: overrides.media ?? createMediaAdapters(platform),
 });

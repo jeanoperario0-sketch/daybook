@@ -28,14 +28,22 @@ Tasks with statuses, priorities, categories, due dates, repeating schedules, sea
 history; shopping lists with categories, quantities, prices, budgets, duplication and shopping
 history; tasks and lists in the calendar. Carried over: Android instrumented tests on a device.
 
-## Phase 5: Calendar, Mood, Habits and Goals (complete, awaiting approval)
+## Phase 5: Calendar, Mood, Habits and Goals (complete)
 
 Month, week and day views with events and every dated record from the other modules; daily mood
 with observations, summaries and a trend; habits with four kinds of schedule, runs and progress;
 measurable and milestone goals; dashboard panels for all four. Carried over: Android instrumented
 tests on a device, reminders.
 
-## Phase 6: Dashboard and release (proposed)
+## Phase 6: Media and attachments (complete, awaiting approval)
 
-Live dashboard summaries, backup and export, Android release signing, store listing, PWA
-install prompts.
+Photos (pick, take, validate, re-encode, thumbnails, view, remove) and voice notes (record, pause,
+resume, play, rename, delete) on journal entries; encrypted files outside SQLite with metadata in
+schema 5; clean-up of removed and orphaned files; an encrypted backup file with every module's data
+and all attachments, restored with the recovery key. Carried over: Android instrumented tests and
+a device run, reminders.
+
+## Phase 7: Dashboard and release (proposed)
+
+Live dashboard summaries, export to open formats, scheduled backup reminders, Android release
+signing, store listing, PWA install prompts.
