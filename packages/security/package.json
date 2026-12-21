@@ -1,0 +1,17 @@
+{
+  "name": "@daybook/security",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Security contracts: encryption, key derivation and secret storage interfaces. No implementations yet.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@daybook/core": "workspace:^"
+  }
+}

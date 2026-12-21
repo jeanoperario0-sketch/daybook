@@ -1,0 +1,185 @@
+# Daybook architecture
+
+## Goals
+
+- **Private by default.** All data lives on the device. There is no backend and no account.
+- **Offline first.** The app works with no network: the PWA precaches every asset, and the
+  Android build ships its files inside the APK.
+- **One codebase, three targets.** Browser tab, installed PWA and Android app share the same
+  React code; platform differences sit behind adapters.
+- **Replaceable infrastructure.** Domain and application code depend on contracts, not on a
+  database engine, crypto library or platform API.
+
+## Technology
+
+| Concern | Choice |
+| --- | --- |
+| UI | React 19, TypeScript 6 (strict), Vite 8 |
+| Styling | Tailwind CSS 4, shadcn/ui components on Radix primitives, lucide icons |
+| Routing | React Router 8 (data router, lazy routes) |
+| State | Zustand 5 for UI state; feature stores per feature |
+| Native | Capacitor 9 (Android) |
+| PWA | vite-plugin-pwa (Workbox `generateSW`) |
+| Tests | Vitest 5, React Testing Library, Playwright |
+| Quality | ESLint 10 + typescript-eslint, Prettier |
+| Workspace | pnpm workspaces |
+
+TypeScript is pinned to 6.0.x because typescript-eslint 8 does not yet support TypeScript 7.
+
+## Packages and dependency rules
+
+Workspace packages are consumed as TypeScript source (`exports` points at `src/index.ts`); Vite
+and Vitest compile them. Nothing is pre-built.
+
+```
+                 apps/web  (shell: routes, layout, PWA, Capacitor host)
+                 │  │  │
+     ┌───────────┘  │  └──────────────┐
+     ▼              ▼                 ▼
+ features ───▶ ui   platform ──▶ storage ──┐
+   │                  │                    │
+   ▼                  └──▶ (security)      │
+ application ──▶ repositories ──▶ core ◀───┘
+                        ▲          ▲
+             database ──┘          │
+             security ─────────────┘
+```
+
+| Package | Role | May depend on (workspace) |
+| --- | --- | --- |
+| `@daybook/core` | Domain primitives: `Result`, branded `EntityId`, `LocalDate`, `Clock`, `DomainError`. No framework, platform or browser APIs. | none |
+| `@daybook/repositories` | Persistence contracts: `Repository<T>`, `UnitOfWork`, `RepositoryError`. | core |
+| `@daybook/application` | `UseCase` contract and `createApplicationServices`, the container the shell builds once. | core, repositories |
+| `@daybook/database` | `DatabaseDriver` and `Migration` contracts, migration sequence validation. Will implement repositories. | core, repositories |
+| `@daybook/security` | `CipherService`, `KeyDerivation`, `SecretStore`, `LockState` contracts. Interfaces only. | core |
+| `@daybook/storage` | `KeyValueStore` for small preferences, with memory and Web Storage implementations. Not for personal records. | core |
+| `@daybook/platform` | Platform detection and `createPlatformAdapters`, which picks implementations per platform. | core, storage, security |
+| `@daybook/ui` | Design tokens (`tokens.css`), `cn`, shadcn/ui components. No domain knowledge. | none |
+| `@daybook/features` | Feature modules: descriptor, page and (later) feature state and use cases per area. | core, application, ui |
+| `@daybook/web` | Application shell. Builds routes and navigation from the feature registry. | any |
+
+`tests/architecture.test.ts` enforces this table against both `package.json` dependencies and
+actual `import` statements, and checks that `core` stays free of React, Capacitor and browser
+storage. ESLint blocks deep imports into another package's `src/`. Changing the table is an
+architecture decision: update this document in the same change.
+
+## Feature modules
+
+Each product area is a folder in `packages/features/src/<area>/` with a `module.ts` descriptor:
+
+```ts
+export const journalModule: FeatureModule = {
+  id: 'journal',
+  path: '/journal',
+  title: 'Journal',
+  summary: 'Write about your day, one entry per page.',
+  icon: NotebookPen,
+  group: 'days',        // sidebar section: days | lists | tracking | system
+  mobileTab: true,      // bottom tab bar, or under "More"
+  loadPage: () => import('./JournalPage'),
+};
+```
+
+`registry.ts` lists the modules in navigation order. The shell maps them to lazy routes, the
+desktop sidebar (grouped by `group`) and the mobile tab bar (four `mobileTab` areas plus a
+"More" sheet). Adding an area means adding a module and registering it; the shell does not
+change. Each page is its own bundle chunk.
+
+When a feature gains behavior, it grows inside its folder: `use-cases/`, `store.ts` (Zustand),
+components. Features talk to persistence only through repository contracts injected via
+application services.
+
+## Application shell (`apps/web`)
+
+- `src/main.tsx` builds the `AppEnvironment` (application services + platform adapters) once,
+  marks the platform on `<html data-platform="web|android|ios">`, creates the browser router and
+  registers the service worker.
+- `src/app/routes.tsx` derives the route table from the feature registry; unknown paths render
+  `NotFoundPage`.
+- `src/app/shell/` holds `AppShell`, `Sidebar` (768 px and wider), `MobileTopBar` and
+  `MobileTabBar` (narrower than 768 px), and the `Ribbon` marker.
+- On every navigation the shell sets `document.title` and moves focus to `<main>`, so screen
+  readers announce the new page. A skip link jumps to the content.
+- Shell UI state (the "More" sheet) lives in `src/app/state/shell-store.ts` (Zustand).
+
+## Platform layer
+
+`detectPlatform` reports `kind` (`web`, `android`, `ios`), `isNative` (inside Capacitor) and
+`isInstalledPwa` (standalone display mode, never true in the native shell). Detection takes its
+inputs as arguments so tests can simulate every platform.
+
+`createPlatformAdapters` returns implementations for the current platform. Today it provides
+`preferences`: Capacitor Preferences on native, `localStorage` on the web (memory fallback when
+storage is blocked). Later phases add secure storage, notifications and file export here.
+
+## PWA
+
+- Manifest: `apps/web/src/pwa/manifest.ts` (one source, used by the build and by tests).
+- Icons: generated from `apps/web/public/logo.svg` by `pwa-assets.config.ts`
+  (`pnpm --filter @daybook/web exec pwa-assets-generator`), committed to `public/`.
+- Service worker: Workbox `generateSW`, precaches JS, CSS, HTML, images and fonts, falls back
+  to `index.html` for navigation, updates automatically. Registered in `src/pwa/register.ts`,
+  skipped in development and in the native shell.
+
+## Android (Capacitor)
+
+- Config: `apps/web/capacitor.config.ts` (`appId` `com.daybook.app`, `webDir` `dist`). Replace
+  `appId` with a domain you own before the first store release; it cannot change afterwards.
+- `apps/web/android/` is generated by `cap add android` and committed. Copied web assets and
+  generated config files are git-ignored and recreated by `pnpm android:sync`.
+- Requirements from Capacitor 9: JDK 21, `compileSdk`/`targetSdk` 37, `minSdk` 26.
+
+## UI conventions
+
+### Design direction
+
+A bound daybook. Deep teal bookcloth frames the pages, cool off-white paper carries the content,
+and a plum ribbon marks the page you are on. The ribbon is the one signature element: use it
+only for "you are here" in navigation, nowhere else.
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--paper` / `background` | `#f3f5f2` | `#121819` | page background |
+| `--leaf` / `card` | `#ffffff` | `#192123` | cards, sheets |
+| `--ink` / `foreground` | `#1a2023` | `#e3e9e6` | text |
+| `--ink-soft` / `muted-foreground` | `#5e6a68` | `#93a09d` | secondary text |
+| `--bookcloth` / `sidebar` | `#1e3b3f` | `#0e2427` | sidebar |
+| `--ribbon` / `primary` | `#9e2f5d` | `#d9668f` | accent, ribbon, focus ring |
+| `--ribbon-bright` / `sidebar-ribbon` | `#e07aa0` | `#e88aac` | ribbon on the sidebar |
+
+Type: **Young Serif** for display moments only (wordmark, page headings, the dashboard date),
+**Atkinson Hyperlegible** for all reading text, **IBM Plex Mono** for dates and small uppercase
+labels. Fonts are bundled with `@fontsource` (Latin subset), never loaded from a CDN, so the app
+works offline and makes no third-party requests.
+
+Dark mode follows the system setting (`prefers-color-scheme`); the `dark:` variant maps to it.
+Motion is limited to the ribbon's drop-in; `prefers-reduced-motion` disables animation.
+
+### Component rules
+
+- Shared, domain-free components go in `packages/ui/src/components/` in shadcn/ui style:
+  function components, `data-slot` attributes, `className` merged through `cn`, variants via
+  `class-variance-authority`. Add new ones with the shadcn CLI from `packages/ui`
+  (`components.json` is configured) or by hand in the same style, then export them from
+  `packages/ui/src/index.ts`.
+- Feature-specific components stay inside their feature folder.
+- Use semantic tokens (`bg-background`, `text-muted-foreground`, `bg-primary`), never raw hex.
+- Every interactive element needs a visible focus state (the global `:focus-visible` outline
+  covers native elements) and an accessible name.
+- Layout: mobile first. Below `md` (768 px) the shell shows the top bar and bottom tab bar;
+  from `md` up it shows the sidebar. Respect safe-area insets on fixed bars.
+- Copy: sentence case, plain verbs, name things by what people do ("Go to the dashboard",
+  not "Submit").
+
+## Testing strategy
+
+| Layer | Tool | Location |
+| --- | --- | --- |
+| Domain and contracts | Vitest (node) | `packages/*/src/**/*.test.ts` |
+| Components and shell | Vitest + jsdom + Testing Library | `apps/web/src/**/*.test.tsx` |
+| Architecture boundaries | Vitest | `tests/architecture.test.ts` |
+| End-to-end smoke | Playwright, Desktop Chrome and Pixel 7 | `apps/web/e2e/` |
+
+The root `vitest.config.ts` runs every package as a Vitest project. Playwright runs against the
+production build (`vite build && vite preview`), so it also covers the manifest and service
+worker.

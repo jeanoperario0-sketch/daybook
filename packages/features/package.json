@@ -1,0 +1,24 @@
+{
+  "name": "@daybook/features",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Feature modules: one module per product area, each with its route metadata and page.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@daybook/core": "workspace:^",
+    "@daybook/ui": "workspace:^",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-router": "^8.5.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4"
+  }
+}

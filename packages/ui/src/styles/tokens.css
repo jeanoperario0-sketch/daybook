@@ -1,0 +1,153 @@
+/*
+ * Daybook design tokens.
+ *
+ * Direction: a bound daybook. Deep teal bookcloth frames the pages, cool
+ * off-white paper carries the content, and a plum ribbon marks the page you
+ * are on. Raw palette values live here once; components use the semantic
+ * names (background, primary, sidebar...) through Tailwind utilities.
+ *
+ * Import this file after `@import "tailwindcss"` in the app stylesheet.
+ */
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  /* Palette */
+  --paper: #f3f5f2;
+  --leaf: #ffffff;
+  --ink: #1a2023;
+  --ink-soft: #5e6a68;
+  --rule: #d6dbd6;
+  --bookcloth: #1e3b3f;
+  --bookcloth-ink: #d9e4e1;
+  --bookcloth-ink-soft: #9fb5b0;
+  --ribbon: #9e2f5d;
+  --ribbon-bright: #e07aa0;
+  --alert: #b3261e;
+
+  /* Semantic roles (shadcn/ui naming) */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--leaf);
+  --card-foreground: var(--ink);
+  --popover: var(--leaf);
+  --popover-foreground: var(--ink);
+  --primary: var(--ribbon);
+  --primary-foreground: #ffffff;
+  --secondary: #e4e9e5;
+  --secondary-foreground: var(--ink);
+  --muted: #e9ede9;
+  --muted-foreground: var(--ink-soft);
+  --accent: #e4e9e5;
+  --accent-foreground: var(--ink);
+  --destructive: var(--alert);
+  --border: var(--rule);
+  --input: var(--rule);
+  --ring: var(--ribbon);
+  --sidebar: var(--bookcloth);
+  --sidebar-foreground: var(--bookcloth-ink);
+  --sidebar-muted-foreground: var(--bookcloth-ink-soft);
+  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --sidebar-ribbon: var(--ribbon-bright);
+  --radius: 0.625rem;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121819;
+    --leaf: #192123;
+    --ink: #e3e9e6;
+    --ink-soft: #93a09d;
+    --rule: #2a3436;
+    --bookcloth: #0e2427;
+    --ribbon: #d9668f;
+    --ribbon-bright: #e88aac;
+    --alert: #f2827a;
+
+    --primary-foreground: #1a0d13;
+    --secondary: #222c2e;
+    --muted: #1e2729;
+    --accent: #222c2e;
+
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-ribbon: var(--sidebar-ribbon);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Type: Young Serif for display moments only, Atkinson Hyperlegible for reading, Plex Mono for dates and labels. */
+  --font-display: 'Young Serif', Georgia, serif;
+  --font-sans: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Layout */
+  --spacing-sidebar: 15.5rem;
+  --spacing-tabbar: 4.25rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/*
+ * The ribbon: Daybook's one signature mark. A bookmark ribbon with a
+ * swallowtail notch, used only to show the current page in navigation.
+ */
+@utility ribbon-notch {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 0.4rem), 0 100%);
+}
