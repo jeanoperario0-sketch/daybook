@@ -2,6 +2,7 @@ import type { JournalEntryId, LocalDate } from '@daybook/core';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTestBackupFolder } from '@daybook/application/testing';
 import { renderApp } from '../test/render-app';
 
 type Services = Awaited<ReturnType<typeof renderApp>>['services'];
@@ -305,6 +306,29 @@ describe('storage and backup settings', () => {
     expect(await screen.findByText('Backup restored')).toBeInTheDocument();
     expect((await services.journal.get(entry.id))?.title).toBe('Lighthouse');
     expect(await services.media.list(entry.id)).toHaveLength(1);
+  });
+
+  it('backs up to a phone folder by itself once a folder is chosen', async () => {
+    const folder = createTestBackupFolder('Daybook backups');
+    await renderApp('/settings', { backupFolder: folder.folder });
+    const user = userEvent.setup();
+    const row = (await screen.findByRole('heading', { name: 'Automatic backup' })).closest(
+      'div',
+    )!.parentElement!;
+    await user.click(within(row).getByRole('button', { name: 'Choose folder' }));
+    expect(
+      await within(row).findByText(/^Folder: Daybook backups · Last saved /),
+    ).toBeInTheDocument();
+    expect(folder.files.size).toBe(1);
+    const first = [...folder.files.values()][0];
+
+    await user.click(within(row).getByRole('button', { name: 'Back up now' }));
+    // A second backup in the same second replaces the first: each has its own random key.
+    await waitFor(() => expect([...folder.files.values()].at(-1)).not.toBe(first));
+
+    await user.click(within(row).getByRole('button', { name: 'Turn off' }));
+    expect(await within(row).findByRole('button', { name: 'Choose folder' })).toBeInTheDocument();
+    expect(folder.files.size).toBeGreaterThan(0);
   });
 
   it('refuses a file that is not a backup', async () => {

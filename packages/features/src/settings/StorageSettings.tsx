@@ -1,4 +1,4 @@
-import { BACKUP_MIME_TYPE, type FileCheck } from '@daybook/application';
+import { BACKUP_MIME_TYPE, type AutoBackupService, type FileCheck } from '@daybook/application';
 import { formatBytes } from '@daybook/core';
 import {
   AlertDialog,
@@ -16,10 +16,18 @@ import {
   ArchiveRestore,
   DatabaseBackup,
   FileSearch,
+  FolderSync,
   HardDrive,
   type LucideIcon,
 } from 'lucide-react';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ChooseBackup, type ChosenBackup } from '../backup/ChooseBackup';
 import { RestoreLedger } from '../backup/RestoreLedger';
@@ -322,6 +330,109 @@ function BackupRow() {
   );
 }
 
+/** When an automatic backup was made, read from its name (`daybook-auto-2026-12-21-084440.daybook`, UTC). */
+const autoBackupTime = (fileName: string): Date | null => {
+  const match = /^daybook-auto-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})\.daybook$/.exec(
+    fileName,
+  );
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day!, hour!, minute!, second!));
+};
+
+function AutoBackupRow({ auto }: { auto: AutoBackupService }) {
+  const snapshot = useSyncExternalStore(auto.subscribe, auto.getSnapshot);
+  const backup = useBackup();
+  const ready = useLiveQuery([backup], () => backup.ready(), []);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void auto.refresh();
+  }, [auto]);
+
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const { folder, folderLost, saving, pending, problem } = snapshot;
+  const latest = folder?.latest ? autoBackupTime(folder.latest) : null;
+  const state = saving
+    ? 'Saving a backup…'
+    : pending
+      ? 'Changes waiting to be saved'
+      : latest
+        ? `Last saved ${dateTime.format(latest)}`
+        : 'No backup in this folder yet';
+
+  return (
+    <Row
+      icon={FolderSync}
+      title="Automatic backup"
+      description={
+        <>
+          Daybook saves an encrypted backup to a folder on your phone shortly after you make
+          changes, and keeps the newest three. The files stay even if Daybook is uninstalled:
+          reinstall it and choose <strong>Restore from a backup</strong>.
+          {folder && (
+            <span className="mt-1 block font-mono text-xs" role="status">
+              {`Folder: ${folder.name} · ${state}`}
+            </span>
+          )}
+          {folderLost && !problem && (
+            <span role="alert" className="mt-2 block text-destructive">
+              Daybook can no longer reach the backup folder. Choose it again.
+            </span>
+          )}
+          {problem && (
+            <span role="alert" className="mt-2 block text-destructive">
+              {problem}
+            </span>
+          )}
+        </>
+      }
+    >
+      {ready.data !== false && (
+        <div className="flex flex-wrap gap-2 sm:flex-col sm:items-stretch">
+          {folder ? (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => void act(() => auto.saveNow())}
+                disabled={busy || saving}
+              >
+                Back up now
+              </Button>
+              <Button variant="ghost" onClick={() => void act(() => auto.choose())} disabled={busy}>
+                Change folder
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => void act(() => auto.turnOff())}
+                disabled={busy}
+              >
+                Turn off
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => void act(() => auto.choose())}
+              disabled={busy || !ready.data}
+            >
+              Choose folder
+            </Button>
+          )}
+        </div>
+      )}
+    </Row>
+  );
+}
+
 function RestoreRow() {
   const backup = useBackup();
   const navigate = useNavigate();
@@ -448,6 +559,7 @@ function RestoreRow() {
 
 /** Settings for where attachments live, checking them, and backups. */
 export function StorageSettings() {
+  const auto = useServices().app.autoBackup;
   return (
     <>
       <h2 className="mt-10 mb-3 font-mono text-xs tracking-widest text-muted-foreground uppercase">
@@ -462,6 +574,7 @@ export function StorageSettings() {
       </h2>
       <Card>
         <BackupRow />
+        {auto && <AutoBackupRow auto={auto} />}
         <RestoreRow />
       </Card>
     </>

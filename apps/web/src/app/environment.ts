@@ -33,6 +33,8 @@ export const assembleEnvironment = (
     // Attachments are only offered where the database itself is encrypted.
     media: adapters.security.supported ? adapters.media.support : null,
     appVersion: import.meta.env.APP_VERSION ?? '0.0.0-dev',
+    // Automatic backups are encrypted like manual ones, so they need the encrypted database too.
+    backupFolder: adapters.security.supported ? adapters.media.backupFolder : null,
   });
   return {
     services,

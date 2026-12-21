@@ -26,7 +26,7 @@ export const fakeImages: ImageProcessor = {
 };
 
 /** In-memory attachment storage shared by every service built in one test, like a device's disk. */
-export const createTestMedia = () => {
+export const createTestMedia = (backupFolder: MediaAdapters['backupFolder'] = null) => {
   const files = createMemoryBlobStore();
   const saved: { name: string; bytes: Uint8Array; type: string }[] = [];
   let persisted = false;
@@ -43,6 +43,7 @@ export const createTestMedia = () => {
       saved.push({ name, bytes, type });
       return 'saved';
     },
+    backupFolder,
   };
   return { adapters, files: files.files, store: files, saved };
 };
@@ -51,9 +52,12 @@ export const createTestMedia = () => {
  * Renders the whole app (security gate included) at a URL, with an in-memory
  * router and the real web security stack on in-memory storage.
  */
-export async function renderApp(initialPath = '/', { start = 'unlocked' as StartState } = {}) {
+export async function renderApp(
+  initialPath = '/',
+  { start = 'unlocked' as StartState, backupFolder = null as MediaAdapters['backupFolder'] } = {},
+) {
   const security = createTestSecurity();
-  const media = createTestMedia();
+  const media = createTestMedia(backupFolder);
   let recoveryKey: string | null = null;
 
   if (start !== 'new') {

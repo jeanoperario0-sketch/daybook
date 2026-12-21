@@ -13,5 +13,6 @@ export * from './goals/goal-service';
 export * from './calendar/event-service';
 export * from './media/media-service';
 export * from './backup/backup-service';
+export * from './backup/auto-backup';
 export { BACKUP_EXTENSION, BACKUP_MIME_TYPE } from './backup/backup-format';
 export type { BackupInfo, BackupProblem, BackupProblemKind } from './backup/backup-reader';

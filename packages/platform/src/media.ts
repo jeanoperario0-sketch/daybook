@@ -111,7 +111,62 @@ export interface DaybookFilesPlugin {
     mimeType: string;
     data: string;
   }): Promise<{ saved: boolean }>;
+  /** The folder chosen for automatic backups, if it can still be reached. */
+  backupFolder(): Promise<{ state: 'none' | 'lost' | 'ready'; folder?: NativeBackupFolder }>;
+  /** Opens the system folder picker and keeps permission to the chosen folder. */
+  chooseBackupFolder(): Promise<{ chosen: boolean; folder?: NativeBackupFolder }>;
+  forgetBackupFolder(): Promise<void>;
+  /** Writes `daybook-auto-….daybook` and removes older automatic backups beyond `keep`. */
+  writeAutoBackup(options: {
+    name: string;
+    data: string;
+    keep: number;
+  }): Promise<{ folder: NativeBackupFolder }>;
 }
+
+interface NativeBackupFolder {
+  name: string;
+  latest: string | null;
+}
+
+/** Same shape as `BackupFolder` in @daybook/application, which the platform does not depend on. */
+export interface BackupFolderAdapter {
+  status(): Promise<
+    | { readonly state: 'none' }
+    | { readonly state: 'lost' }
+    | { readonly state: 'ready'; readonly folder: NativeBackupFolder }
+  >;
+  choose(): Promise<NativeBackupFolder | null>;
+  forget(): Promise<void>;
+  save(fileName: string, bytes: Uint8Array, keep: number): Promise<NativeBackupFolder>;
+}
+
+const folderInfo = (folder: NativeBackupFolder): NativeBackupFolder => ({
+  name: folder.name,
+  latest: folder.latest ?? null,
+});
+
+/** A folder in shared storage for automatic backups, through the Storage Access Framework. */
+export const createAndroidBackupFolder = (
+  plugin: DaybookFilesPlugin = DaybookFiles,
+): BackupFolderAdapter => ({
+  async status() {
+    const result = await plugin.backupFolder();
+    if (result.state === 'ready' && result.folder) {
+      return { state: 'ready', folder: folderInfo(result.folder) };
+    }
+    return { state: result.state === 'lost' ? 'lost' : 'none' };
+  },
+  async choose() {
+    const result = await plugin.chooseBackupFolder();
+    return result.chosen && result.folder ? folderInfo(result.folder) : null;
+  },
+  forget: () => plugin.forgetBackupFolder(),
+  async save(fileName, bytes, keep) {
+    const result = await plugin.writeAutoBackup({ name: fileName, data: toBase64(bytes), keep });
+    return folderInfo(result.folder);
+  },
+});
 
 export const DaybookFiles = registerPlugin<DaybookFilesPlugin>('DaybookFiles');
 
@@ -350,6 +405,8 @@ export interface MediaAdapters {
   /** Android only; browsers use file inputs and the camera through `getUserMedia`. */
   readonly nativePhotos: NativePhotos | null;
   readonly saveFile: (name: string, bytes: Uint8Array, type: string) => Promise<SaveOutcome>;
+  /** Android only: a folder outside the app that keeps automatic backups. */
+  readonly backupFolder: BackupFolderAdapter | null;
 }
 
 export const createMediaAdapters = (platform: PlatformInfo): MediaAdapters => {
@@ -366,6 +423,7 @@ export const createMediaAdapters = (platform: PlatformInfo): MediaAdapters => {
         (await DaybookFiles.saveDocument({ name, mimeType: type, data: toBase64(bytes) })).saved
           ? 'saved'
           : 'cancelled',
+      backupFolder: createAndroidBackupFolder(),
     };
   }
   if (platform.kind === 'ios' || typeof indexedDB === 'undefined') {
@@ -374,6 +432,7 @@ export const createMediaAdapters = (platform: PlatformInfo): MediaAdapters => {
       persistence: browserPersistence(),
       nativePhotos: null,
       saveFile: downloadFile,
+      backupFolder: null,
     };
   }
   return {
@@ -385,5 +444,6 @@ export const createMediaAdapters = (platform: PlatformInfo): MediaAdapters => {
     persistence: browserPersistence(),
     nativePhotos: null,
     saveFile: saveWithPicker,
+    backupFolder: null,
   };
 };

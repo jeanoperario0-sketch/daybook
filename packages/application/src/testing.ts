@@ -13,6 +13,7 @@ import { createIdbImageStore, createWebSqliteDriver } from '@daybook/database/we
 import { createMemoryRecordStore, createWebDeviceKeyStore, KeyVault } from '@daybook/security';
 import { TEST_KDF } from '@daybook/security/testing';
 import { createMemoryBlobStore, createMemoryIdbStore } from '@daybook/storage';
+import type { BackupFolder } from './backup/auto-backup';
 import type { LockServiceSupport } from './lock-service';
 import { createApplicationServices, type ApplicationServices } from './services';
 
@@ -87,7 +88,46 @@ export interface TestDeviceOptions {
   readonly start?: number;
   /** Defaults to `fakeImageProcessor`. */
   readonly images?: ImageProcessor;
+  /** A folder for automatic backups, with short delays so tests need not wait. */
+  readonly backupFolder?: BackupFolder;
 }
+
+/**
+ * A backup folder in memory that behaves like the Android one: it keeps the
+ * newest `keep` automatic backups, can be made unreachable, and records
+ * whether the person cancels the picker.
+ */
+export const createTestBackupFolder = (name = 'Daybook') => {
+  const files = new Map<string, Uint8Array>();
+  let state: 'none' | 'lost' | 'ready' = 'none';
+  let cancel = false;
+  const latest = () => [...files.keys()].sort().at(-1) ?? null;
+  const info = () => ({ name, latest: latest() });
+  const folder: BackupFolder = {
+    status: async () => (state === 'ready' ? { state, folder: info() } : { state }),
+    choose: async () => {
+      if (cancel) return null;
+      state = 'ready';
+      return info();
+    },
+    forget: async () => {
+      state = 'none';
+    },
+    save: async (fileName, bytes, keep) => {
+      if (state !== 'ready') throw new Error('NO_FOLDER');
+      files.set(fileName, bytes);
+      for (const old of [...files.keys()].sort().slice(0, -keep)) files.delete(old);
+      return info();
+    },
+  };
+  return {
+    folder,
+    files,
+    /** As if the folder was deleted or the permission withdrawn. */
+    lose: () => (state = state === 'ready' ? 'lost' : state),
+    cancelNextChoice: () => (cancel = true),
+  };
+};
 
 /**
  * A whole device for service tests: security stack, attachment storage and
@@ -99,6 +139,7 @@ export const createTestDevice = async ({
   fresh = false,
   start = new Date(2026, 11, 21, 9, 0).getTime(),
   images = fakeImageProcessor,
+  backupFolder,
 }: TestDeviceOptions = {}) => {
   let now = start;
   const clock: Clock = { now: () => new Date(now) };
@@ -111,6 +152,8 @@ export const createTestDevice = async ({
       security: security.support(),
       media: { files: store, images, availableSpace: async () => space },
       appVersion: '7.0.0-test',
+      backupFolder: backupFolder ?? null,
+      autoBackup: { delayMs: 20, minIntervalMs: 0 },
     });
   const services = build();
   await services.lock.start();

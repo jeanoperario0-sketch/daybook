@@ -106,6 +106,13 @@ export class BackupService extends ModuleService {
     return lastBackup(this.#lock.database());
   }
 
+  /** Records created or changed since the last backup (every record if there is none). Deletions leave no time stamp. */
+  async changedSinceLast(): Promise<number> {
+    const database = this.#lock.database();
+    const last = await lastBackup(database);
+    return changedSince(database, last ? last.createdAt : '');
+  }
+
   /** False in a Daybook set up before backups had their own keys, until the recovery key is confirmed. */
   async ready(): Promise<boolean> {
     return (await this.#lock.backupRecipient()) !== null;

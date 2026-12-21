@@ -1,8 +1,13 @@
 package com.daybook.app.files;
 
 import android.app.Activity;
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.UriPermission;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.os.Environment;
 import android.util.Base64;
 
@@ -21,6 +26,9 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -268,6 +276,262 @@ public class DaybookFilesPlugin extends Plugin {
             call.resolve(outcome);
         } catch (Exception e) {
             call.reject("The file could not be saved there.", "SAVE_FAILED");
+        }
+    }
+
+    // Automatic backups ---------------------------------------------------------------
+
+    /*
+     * The person chooses one folder in shared storage (for example Documents/Daybook)
+     * through the system folder picker. Daybook keeps permission to that folder only,
+     * remembers its address in this app's preferences, and writes its own encrypted
+     * backup files there. Those files stay when Daybook is uninstalled. JavaScript can
+     * write only file names of the automatic-backup form and can delete only older
+     * files of that form: nothing else in the folder is read, changed or removed.
+     */
+
+    private static final String PREFERENCES = "daybook_files";
+    private static final String BACKUP_TREE = "backup_tree";
+    private static final Pattern AUTO_BACKUP =
+            Pattern.compile("^daybook-auto-\\d{4}-\\d{2}-\\d{2}-\\d{6}\\.daybook$");
+    private static final String AUTO_PREFIX = "daybook-auto-";
+    private static final int ACCESS =
+            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+
+    private SharedPreferences preferences() {
+        return getContext().getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE);
+    }
+
+    /** The chosen folder, or null if none was chosen. */
+    private Uri storedTree() {
+        String value = preferences().getString(BACKUP_TREE, null);
+        return value == null ? null : Uri.parse(value);
+    }
+
+    /** True while Daybook still has permission to read and write the folder. */
+    private boolean hasAccess(Uri tree) {
+        for (UriPermission permission : getContext().getContentResolver().getPersistedUriPermissions()) {
+            if (permission.getUri().equals(tree) && permission.isReadPermission()
+                    && permission.isWritePermission()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Uri folderDocument(Uri tree) {
+        return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    }
+
+    private static final class Child {
+        final String documentId;
+        final String name;
+
+        Child(String documentId, String name) {
+            this.documentId = documentId;
+            this.name = name;
+        }
+    }
+
+    private List<Child> children(Uri tree) {
+        List<Child> result = new ArrayList<>();
+        Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        String[] columns = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        };
+        try (Cursor cursor = getContext().getContentResolver().query(uri, columns, null, null, null)) {
+            while (cursor != null && cursor.moveToNext()) {
+                result.add(new Child(cursor.getString(0), cursor.getString(1)));
+            }
+        }
+        return result;
+    }
+
+    private String displayName(Uri tree) {
+        String[] columns = {DocumentsContract.Document.COLUMN_DISPLAY_NAME};
+        try (Cursor cursor = getContext().getContentResolver().query(folderDocument(tree), columns, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getString(0);
+            }
+        } catch (Exception ignored) {
+            // Fall through to a generic name.
+        }
+        return "Backup folder";
+    }
+
+    /** The folder's name and the newest automatic backup in it. */
+    private JSObject describeFolder(Uri tree) {
+        JSObject folder = new JSObject();
+        folder.put("name", displayName(tree));
+        String latest = null;
+        for (Child child : children(tree)) {
+            if (child.name != null && AUTO_BACKUP.matcher(child.name).matches()
+                    && (latest == null || child.name.compareTo(latest) > 0)) {
+                latest = child.name;
+            }
+        }
+        folder.put("latest", latest);
+        return folder;
+    }
+
+    @PluginMethod
+    public void backupFolder(PluginCall call) {
+        JSObject outcome = new JSObject();
+        Uri tree = storedTree();
+        if (tree == null) {
+            outcome.put("state", "none");
+        } else if (!hasAccess(tree)) {
+            outcome.put("state", "lost");
+        } else {
+            try {
+                outcome.put("state", "ready");
+                outcome.put("folder", describeFolder(tree));
+            } catch (Exception e) {
+                outcome.put("state", "lost");
+            }
+        }
+        call.resolve(outcome);
+    }
+
+    @PluginMethod
+    public void chooseBackupFolder(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(ACCESS | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, intent, "onBackupFolderChosen");
+    }
+
+    @ActivityCallback
+    private void onBackupFolderChosen(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+        JSObject outcome = new JSObject();
+        Uri tree = result.getData() != null ? result.getData().getData() : null;
+        if (result.getResultCode() != Activity.RESULT_OK || tree == null) {
+            outcome.put("chosen", false);
+            call.resolve(outcome);
+            return;
+        }
+        try {
+            ContentResolver resolver = getContext().getContentResolver();
+            resolver.takePersistableUriPermission(tree, ACCESS);
+            Uri previous = storedTree();
+            if (previous != null && !previous.equals(tree)) {
+                releaseQuietly(previous);
+            }
+            preferences().edit().putString(BACKUP_TREE, tree.toString()).apply();
+            outcome.put("chosen", true);
+            outcome.put("folder", describeFolder(tree));
+            call.resolve(outcome);
+        } catch (Exception e) {
+            call.reject("Daybook cannot save files in that folder. Choose another one.", "FOLDER_REFUSED");
+        }
+    }
+
+    private void releaseQuietly(Uri tree) {
+        try {
+            getContext().getContentResolver().releasePersistableUriPermission(tree, ACCESS);
+        } catch (Exception ignored) {
+            // Already released.
+        }
+    }
+
+    /** Stops automatic backups. Files already in the folder stay. */
+    @PluginMethod
+    public void forgetBackupFolder(PluginCall call) {
+        Uri tree = storedTree();
+        if (tree != null) {
+            releaseQuietly(tree);
+        }
+        preferences().edit().remove(BACKUP_TREE).apply();
+        call.resolve();
+    }
+
+    /**
+     * Writes one automatic backup, then removes the oldest automatic backups so
+     * that {@code keep} remain. The file is written under a temporary name and
+     * renamed when complete, so an interrupted write never looks like a backup.
+     */
+    @PluginMethod
+    public void writeAutoBackup(PluginCall call) {
+        String name = call.getString("name");
+        int keep = call.getInt("keep", 3);
+        if (name == null || !AUTO_BACKUP.matcher(name).matches() || keep < 1 || keep > 20) {
+            call.reject("Invalid backup name.", "INVALID");
+            return;
+        }
+        Uri tree = storedTree();
+        if (tree == null || !hasAccess(tree)) {
+            call.reject("The backup folder is no longer available.", "NO_FOLDER");
+            return;
+        }
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri written = null;
+        try {
+            byte[] data = Base64.decode(call.getString("data", ""), Base64.NO_WRAP);
+            Uri parent = folderDocument(tree);
+            written = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", name + PARTIAL);
+            if (written == null) {
+                throw new IOException("Could not create the file.");
+            }
+            try (OutputStream out = resolver.openOutputStream(written, "wt")) {
+                if (out == null) {
+                    throw new IOException("No output stream.");
+                }
+                out.write(data);
+            }
+            // A backup made earlier in the same second is replaced by this newer one.
+            for (Child child : children(tree)) {
+                if (name.equals(child.name)) {
+                    deleteQuietly(DocumentsContract.buildDocumentUriUsingTree(tree, child.documentId));
+                }
+            }
+            Uri renamed = DocumentsContract.renameDocument(resolver, written, name);
+            written = null;
+            if (renamed == null) {
+                throw new IOException("Could not name the file.");
+            }
+            prune(tree, keep);
+            JSObject outcome = new JSObject();
+            outcome.put("folder", describeFolder(tree));
+            call.resolve(outcome);
+        } catch (Exception e) {
+            if (written != null) {
+                deleteQuietly(written);
+            }
+            call.reject("The backup could not be saved in the folder.", "SAVE_FAILED");
+        }
+    }
+
+    /** Removes automatic backups beyond the newest {@code keep}, and leftovers of interrupted writes. */
+    private void prune(Uri tree, int keep) {
+        List<String> backups = new ArrayList<>();
+        List<Child> all = children(tree);
+        for (Child child : all) {
+            if (child.name == null || !child.name.startsWith(AUTO_PREFIX)) {
+                continue;
+            }
+            if (AUTO_BACKUP.matcher(child.name).matches()) {
+                backups.add(child.name);
+            } else if (child.name.endsWith(PARTIAL)
+                    && AUTO_BACKUP.matcher(child.name.substring(0, child.name.length() - PARTIAL.length())).matches()) {
+                deleteQuietly(DocumentsContract.buildDocumentUriUsingTree(tree, child.documentId));
+            }
+        }
+        Collections.sort(backups, Collections.reverseOrder());
+        List<String> extra = backups.size() > keep ? backups.subList(keep, backups.size()) : new ArrayList<>();
+        for (Child child : all) {
+            if (child.name != null && extra.contains(child.name)) {
+                deleteQuietly(DocumentsContract.buildDocumentUriUsingTree(tree, child.documentId));
+            }
+        }
+    }
+
+    private void deleteQuietly(Uri document) {
+        try {
+            DocumentsContract.deleteDocument(getContext().getContentResolver(), document);
+        } catch (Exception ignored) {
+            // Removed at the next backup.
         }
     }
 }
