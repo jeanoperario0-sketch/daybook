@@ -20,6 +20,8 @@
 | State | Zustand 5 for UI state; feature stores per feature |
 | Native | Capacitor 9 (Android) |
 | PWA | vite-plugin-pwa (Workbox `generateSW`) |
+| Database | SQLite: `@sqlite.org/sqlite-wasm` 3.55 on the web, SQLCipher 4 (`sqlcipher-android` 4.22) on Android |
+| Cryptography | Web Crypto (AES-256-GCM, HKDF-SHA256), Argon2id via `hash-wasm`, Android Keystore |
 | Tests | Vitest 5, React Testing Library, Playwright |
 | Quality | ESLint 10 + typescript-eslint, Prettier |
 | Workspace | pnpm workspaces |
@@ -32,30 +34,25 @@ Workspace packages are consumed as TypeScript source (`exports` points at `src/i
 and Vitest compile them. Nothing is pre-built.
 
 ```
-                 apps/web  (shell: routes, layout, PWA, Capacitor host)
-                 │  │  │
-     ┌───────────┘  │  └──────────────┐
-     ▼              ▼                 ▼
- features ───▶ ui   platform ──▶ storage ──┐
-   │                  │                    │
-   ▼                  └──▶ (security)      │
- application ──▶ repositories ──▶ core ◀───┘
-                        ▲          ▲
-             database ──┘          │
-             security ─────────────┘
+ apps/web  (shell: routes, layout, security gate, PWA, Capacitor host)
+   │
+   ├──▶ features ──▶ application ──▶ database ──▶ security ──▶ storage ──▶ core
+   │       │   └──▶ ui      └──▶ repositories ──▶ core
+   │       └──▶ security (PIN rules, recovery-key format)
+   └──▶ platform ──▶ database, security, storage, core
 ```
 
 | Package | Role | May depend on (workspace) |
 | --- | --- | --- |
 | `@daybook/core` | Domain primitives: `Result`, branded `EntityId`, `LocalDate`, `Clock`, `DomainError`. No framework, platform or browser APIs. | none |
 | `@daybook/repositories` | Persistence contracts: `Repository<T>`, `UnitOfWork`, `RepositoryError`. | core |
-| `@daybook/application` | `UseCase` contract and `createApplicationServices`, the container the shell builds once. | core, repositories |
-| `@daybook/database` | `DatabaseDriver` and `Migration` contracts, migration sequence validation. Will implement repositories. | core, repositories |
-| `@daybook/security` | `CipherService`, `KeyDerivation`, `SecretStore`, `LockState` contracts. Interfaces only. | core |
-| `@daybook/storage` | `KeyValueStore` for small preferences, with memory and Web Storage implementations. Not for personal records. | core |
-| `@daybook/platform` | Platform detection and `createPlatformAdapters`, which picks implementations per platform. | core, storage, security |
+| `@daybook/application` | `UseCase` contract, `createApplicationServices`, `AppLockService` (lock state, PIN, recovery, database access) and `AutoLockTimer`. The only code that receives a data key. | core, repositories, security, database (storage in test helpers) |
+| `@daybook/database` | Driver contract, `DatabaseManager` (open, foreign keys, integrity checks, migrations, close), schema migrations, the web SQLite WASM driver (`./web`) and the Android SQLCipher bridge (`./native`). | core, repositories, security, storage |
+| `@daybook/security` | `KeyVault` (envelope encryption, PIN and recovery wraps, throttling), `DataKey`, Argon2id PIN KDF, recovery-key format, PIN policy, AES-GCM helpers, web device key. See [SECURITY.md](SECURITY.md). | core, storage |
+| `@daybook/storage` | `KeyValueStore` for small preferences, and `IdbStore`, a minimal IndexedDB record store used for ciphertext. Not for plaintext personal records. | core |
+| `@daybook/platform` | Platform detection and `createPlatformAdapters`, which picks the preference store and the security stack (vault, device key, database driver) per platform, or reports why encrypted storage is unavailable. | core, storage, security, database |
 | `@daybook/ui` | Design tokens (`tokens.css`), `cn`, shadcn/ui components. No domain knowledge. | none |
-| `@daybook/features` | Feature modules: descriptor, page and (later) feature state and use cases per area. | core, application, ui |
+| `@daybook/features` | Feature modules, the services context, and the security UI (`SecurityGate`, lock screen, setup, recovery). | core, application, security, ui |
 | `@daybook/web` | Application shell. Builds routes and navigation from the feature registry. | any |
 
 `tests/architecture.test.ts` enforces this table against both `package.json` dependencies and
@@ -92,7 +89,7 @@ application services.
 ## Application shell (`apps/web`)
 
 - `src/main.tsx` builds the `AppEnvironment` (application services + platform adapters) once,
-  marks the platform on `<html data-platform="web|android|ios">`, creates the browser router and
+  wraps the router in `SecurityGate`, starts the lock service, marks the platform on `<html data-platform="web|android|ios">`, creates the browser router and
   registers the service worker.
 - `src/app/routes.tsx` derives the route table from the feature registry; unknown paths render
   `NotFoundPage`.
@@ -108,16 +105,44 @@ application services.
 `isInstalledPwa` (standalone display mode, never true in the native shell). Detection takes its
 inputs as arguments so tests can simulate every platform.
 
-`createPlatformAdapters` returns implementations for the current platform. Today it provides
-`preferences`: Capacitor Preferences on native, `localStorage` on the web (memory fallback when
-storage is blocked). Later phases add secure storage, notifications and file export here.
+`createPlatformAdapters` returns implementations for the current platform:
+
+- `preferences`: Capacitor Preferences on native, `localStorage` on the web (memory fallback when
+  storage is blocked). Non-sensitive UI settings only.
+- `security`: either `{ supported: true, adapters: { vault, database, setSecureScreen } }` or
+  `{ supported: false, reason }`. Android uses the `DaybookSecurity` (Keystore) and
+  `DaybookDatabase` (SQLCipher) Capacitor plugins; the web uses Web Crypto, IndexedDB and SQLite
+  WASM. There is no plaintext fallback.
+
+## Data and security
+
+See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, and known risks.
+
+- **Lock flow.** `AppLockService` exposes `subscribe`/`getSnapshot` for `useSyncExternalStore`.
+  Statuses: `starting`, `unavailable`, `needs-setup`, `locked`, `unlocked`. `SecurityGate` renders
+  the router only when unlocked and the recovery key is verified; every other state shows a
+  full-screen cover, so no page content exists while locked.
+- **Database access.** `lock.database()` returns the open connection and throws while locked.
+  Repositories must take a connection getter, not a cached connection.
+- **Schema.** `packages/database/src/schema/001-initial.ts`: 19 application tables plus
+  `schema_migrations`, `STRICT` tables, UUID v4 primary keys checked by `CHECK`, ISO dates checked
+  with `date()`, foreign keys with `ON DELETE CASCADE` or `SET NULL`, 14 indexes. Settings live
+  in `app_settings` and `security_settings` (JSON values) inside the encrypted database.
+- **Migrations.** Numbered from 1, each runs in its own transaction with its row in
+  `schema_migrations` and `PRAGMA user_version`. A database newer than the app is refused.
+  Never edit a released migration; add the next number.
+- **Transactions.** `connection.transaction(work)` runs `BEGIN IMMEDIATE` … `COMMIT`, rolls back on
+  error, and on the web persists the encrypted image after commit. Calls are serialized.
+- **Integrity.** Open runs `PRAGMA quick_check` and requires `foreign_keys = 1`;
+  `checkIntegrity()` runs `integrity_check` and `foreign_key_check`.
 
 ## PWA
 
 - Manifest: `apps/web/src/pwa/manifest.ts` (one source, used by the build and by tests).
 - Icons: generated from `apps/web/public/logo.svg` by `pwa-assets.config.ts`
   (`pnpm --filter @daybook/web exec pwa-assets-generator`), committed to `public/`.
-- Service worker: Workbox `generateSW`, precaches JS, CSS, HTML, images and fonts, falls back
+- Service worker: Workbox `generateSW`, precaches JS, CSS, HTML, images, fonts and the SQLite
+  WebAssembly module, falls back
   to `index.html` for navigation, updates automatically. Registered in `src/pwa/register.ts`,
   skipped in development and in the native shell.
 
@@ -128,6 +153,10 @@ storage is blocked). Later phases add secure storage, notifications and file exp
 - `apps/web/android/` is generated by `cap add android` and committed. Copied web assets and
   generated config files are git-ignored and recreated by `pnpm android:sync`.
 - Requirements from Capacitor 9: JDK 21, `compileSdk`/`targetSdk` 37, `minSdk` 26.
+- Own plugins, registered in `MainActivity`: `DaybookDatabase` (`database/`, SQLCipher) and
+  `DaybookSecurity` (`security/`, Keystore sealing and `FLAG_SECURE`). Instrumented tests are in
+  `app/src/androidTest/`.
+- Backups are disabled (`allowBackup="false"`, `data_extraction_rules.xml`).
 
 ## UI conventions
 
@@ -135,7 +164,9 @@ storage is blocked). Later phases add secure storage, notifications and file exp
 
 A bound daybook. Deep teal bookcloth frames the pages, cool off-white paper carries the content,
 and a plum ribbon marks the page you are on. The ribbon is the one signature element: use it
-only for "you are here" in navigation, nowhere else.
+only for "you are here", nowhere else. In navigation it marks the current page; on the lock,
+setup and recovery screens (the closed book: full-screen bookcloth) it hangs from the foot of
+the cover, marking your place in a book that is shut.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -178,7 +209,9 @@ Motion is limited to the ribbon's drop-in; `prefers-reduced-motion` disables ani
 | Domain and contracts | Vitest (node) | `packages/*/src/**/*.test.ts` |
 | Components and shell | Vitest + jsdom + Testing Library | `apps/web/src/**/*.test.tsx` |
 | Architecture boundaries | Vitest | `tests/architecture.test.ts` |
-| End-to-end smoke | Playwright, Desktop Chrome and Pixel 7 | `apps/web/e2e/` |
+| Security services | Vitest (node) with the real Web Crypto, Argon2id and SQLite WASM on in-memory storage | `packages/security`, `packages/database`, `packages/application` |
+| End-to-end | Playwright, Desktop Chrome and Pixel 7 | `apps/web/e2e/` |
+| Android native | JUnit instrumented tests (compiled; run on a device) | `apps/web/android/app/src/androidTest/` |
 
 The root `vitest.config.ts` runs every package as a Vitest project. Playwright runs against the
 production build (`vite build && vite preview`), so it also covers the manifest and service

@@ -15,13 +15,17 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest,
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,wasm}'],
+        // The SQLite WebAssembly module is about 1 MB; precache it so the app opens offline.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
       },
       devOptions: { enabled: false },
     }),
   ],
+  // sqlite-wasm loads its .wasm file relative to its own module; pre-bundling breaks that.
+  optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: { target: 'es2022', sourcemap: true },

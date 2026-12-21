@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# SQLCipher: JNI calls into these classes by name.
+-keep class net.zetetic.** { *; }
+-keep class androidx.sqlite.** { *; }
+
+# Daybook local Capacitor plugins are looked up by annotation at runtime.
+-keep class com.daybook.app.database.** { *; }
+-keep class com.daybook.app.security.** { *; }

@@ -1,14 +1,45 @@
-import { createApplicationServices } from '@daybook/application';
-import { createPlatformAdapters, currentPlatform, type PlatformInfo } from '@daybook/platform';
+import { createApplicationServices, type LockServiceSupport } from '@daybook/application';
+import { systemClock } from '@daybook/core';
+import {
+  createPlatformAdapters,
+  currentPlatform,
+  type PlatformAdapters,
+  type PlatformInfo,
+} from '@daybook/platform';
 import type { AppEnvironment } from './app-environment-context';
 
+const lockSupport = (adapters: PlatformAdapters): LockServiceSupport =>
+  adapters.security.supported
+    ? {
+        supported: true,
+        adapters: {
+          vault: adapters.security.adapters.vault,
+          database: adapters.security.adapters.database,
+        },
+      }
+    : { supported: false, reason: adapters.security.reason };
+
+/** Builds services from platform adapters. Exported for tests, which pass their own adapters. */
+export const assembleEnvironment = (adapters: PlatformAdapters): AppEnvironment => {
+  const services = createApplicationServices({
+    clock: systemClock,
+    security: lockSupport(adapters),
+  });
+  return {
+    services,
+    adapters,
+    features: {
+      app: services,
+      setSecureScreen: adapters.security.supported
+        ? adapters.security.adapters.setSecureScreen
+        : async () => undefined,
+    },
+  };
+};
+
 /** Builds the app's services and platform adapters. Called once in main.tsx. */
-export const createAppEnvironment = (
-  platform: PlatformInfo = currentPlatform(),
-): AppEnvironment => ({
-  services: createApplicationServices(),
-  adapters: createPlatformAdapters(platform),
-});
+export const createAppEnvironment = (platform: PlatformInfo = currentPlatform()): AppEnvironment =>
+  assembleEnvironment(createPlatformAdapters(platform));
 
 /** Exposes the platform to CSS, for example `[data-platform='android']`. */
 export const markPlatform = (root: HTMLElement, platform: PlatformInfo): void => {

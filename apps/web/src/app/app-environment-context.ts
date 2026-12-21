@@ -1,10 +1,12 @@
 import type { ApplicationServices } from '@daybook/application';
+import type { FeatureServices } from '@daybook/features';
 import type { PlatformAdapters } from '@daybook/platform';
 import { createContext, useContext } from 'react';
 
 export interface AppEnvironment {
   readonly services: ApplicationServices;
   readonly adapters: PlatformAdapters;
+  readonly features: FeatureServices;
 }
 
 export const AppEnvironmentContext = createContext<AppEnvironment | null>(null);

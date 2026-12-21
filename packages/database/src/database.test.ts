@@ -1,0 +1,283 @@
+import { createId } from '@daybook/core';
+import { DataKey } from '@daybook/security';
+import { createMemoryIdbStore } from '@daybook/storage';
+import { describe, expect, it } from 'vitest';
+import {
+  applicationTables,
+  DatabaseKeyError,
+  DatabaseManager,
+  createSettingsRepository,
+  schemaMigrations,
+  splitSqlStatements,
+  type Migration,
+} from './index';
+import { createIdbImageStore, createWebSqliteDriver, type EncryptedDatabaseImage } from './web';
+
+const keyPair = () => {
+  const key = DataKey.generate();
+  const bytes = key.exportBytes();
+  return { first: key, again: () => DataKey.adopt(new Uint8Array(bytes)) };
+};
+
+const setup = () => {
+  const idb = createMemoryIdbStore();
+  const images = createIdbImageStore(idb);
+  const driver = createWebSqliteDriver({ images });
+  return { idb, images, driver };
+};
+
+const now = () => new Date().toISOString();
+
+describe('schema', () => {
+  it('splits migration SQL into statements, ignoring semicolons in comments', () => {
+    const statements = splitSqlStatements(schemaMigrations[0]!.sql);
+    expect(statements.every((s) => /^(CREATE)\b/i.test(s))).toBe(true);
+    expect(statements.filter((s) => s.startsWith('CREATE TABLE'))).toHaveLength(20);
+    expect(splitSqlStatements('SELECT \';\' ; -- a;b\nSELECT "x;y"')).toEqual([
+      "SELECT ';'",
+      'SELECT "x;y"',
+    ]);
+  });
+});
+
+describe('web SQLite WASM database', () => {
+  it('creates every table, index and the migration record', async () => {
+    const { driver } = setup();
+    const manager = new DatabaseManager(driver);
+    const db = await manager.open(DataKey.generate());
+    const tables = (
+      await db.query<{ name: string }>("SELECT name FROM sqlite_schema WHERE type = 'table'")
+    ).map((row) => row.name);
+    for (const table of applicationTables) expect(tables).toContain(table);
+    const indexes = await db.query<{ name: string }>(
+      "SELECT name FROM sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite_%'",
+    );
+    expect(indexes.map((row) => row.name)).toEqual(
+      expect.arrayContaining([
+        'journal_entries_by_date',
+        'todos_open_by_due',
+        'grocery_items_by_list',
+        'habit_logs_by_date',
+        'reminders_due',
+        'calendar_events_by_start',
+      ]),
+    );
+    expect(indexes).toHaveLength(14);
+    expect(await db.query('SELECT version FROM schema_migrations')).toEqual([{ version: 1 }]);
+    expect(await db.query('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    await manager.close();
+  });
+
+  it('enforces foreign keys, UUID ids, STRICT types and CHECK rules', async () => {
+    const manager = new DatabaseManager(setup().driver);
+    const db = await manager.open(DataKey.generate());
+    expect(await db.query('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }]);
+    await expect(
+      db.execute(
+        'INSERT INTO grocery_items (id, list_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        [createId(), createId(), 'Milk', now(), now()],
+      ),
+    ).rejects.toThrow(/FOREIGN KEY/);
+    await expect(
+      db.execute('INSERT INTO goals (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)', [
+        '42',
+        'x',
+        now(),
+        now(),
+      ]),
+    ).rejects.toThrow(/CHECK/);
+    await expect(
+      db.execute(
+        'INSERT INTO mood_entries (id, entry_date, logged_at, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [createId(), '2026-02-30', now(), 3, now(), now()],
+      ),
+    ).rejects.toThrow(/CHECK/);
+    await expect(
+      db.execute(
+        'INSERT INTO mood_entries (id, entry_date, logged_at, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [createId(), '2026-12-21', now(), 'happy', now(), now()],
+      ),
+    ).rejects.toThrow(/cannot store TEXT value in INTEGER column|CHECK/);
+    await manager.close();
+  });
+
+  it('cascades deletes to dependent rows', async () => {
+    const manager = new DatabaseManager(setup().driver);
+    const db = await manager.open(DataKey.generate());
+    const list = createId();
+    await db.execute(
+      'INSERT INTO grocery_lists (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+      [list, 'Week', now(), now()],
+    );
+    await db.execute(
+      'INSERT INTO grocery_items (id, list_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [createId(), list, 'Bread', now(), now()],
+    );
+    await db.execute('DELETE FROM grocery_lists WHERE id = ?', [list]);
+    expect(await db.query('SELECT count(*) AS n FROM grocery_items')).toEqual([{ n: 0 }]);
+    await manager.close();
+  });
+
+  it('rolls back a failed transaction completely', async () => {
+    const manager = new DatabaseManager(setup().driver);
+    const db = await manager.open(DataKey.generate());
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute(
+          'INSERT INTO habits (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+          [createId(), 'Walk', now(), now()],
+        );
+        throw new Error('stop');
+      }),
+    ).rejects.toThrow('stop');
+    expect(await db.query('SELECT count(*) AS n FROM habits')).toEqual([{ n: 0 }]);
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        'INSERT INTO habits (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+        [createId(), 'Read', now(), now()],
+      );
+    });
+    expect(await db.query('SELECT count(*) AS n FROM habits')).toEqual([{ n: 1 }]);
+    await manager.close();
+  });
+
+  it('persists encrypted and reopens with the same key', async () => {
+    const { driver, images } = setup();
+    const keys = keyPair();
+    const manager = new DatabaseManager(driver);
+    const db = await manager.open(keys.first);
+    await db.execute(
+      'INSERT INTO journal_entries (id, entry_date, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [createId(), '2026-12-21', 'PLAINTEXT-MARKER the lake was frozen', now(), now()],
+    );
+    await manager.close();
+
+    const image = (await images.read()) as EncryptedDatabaseImage;
+    const stored = new TextDecoder('latin1').decode(image.ciphertext);
+    expect(stored).not.toContain('SQLite format 3');
+    expect(stored).not.toContain('PLAINTEXT-MARKER');
+    expect(stored).not.toContain('journal_entries');
+
+    const reopened = await new DatabaseManager(driver).open(keys.again());
+    expect(await reopened.query('SELECT body FROM journal_entries')).toEqual([
+      { body: 'PLAINTEXT-MARKER the lake was frozen' },
+    ]);
+    await reopened.close();
+  });
+
+  it('refuses a wrong key and a tampered image', async () => {
+    const { driver, images } = setup();
+    const keys = keyPair();
+    const manager = new DatabaseManager(driver);
+    await manager.open(keys.first);
+    await manager.close();
+
+    await expect(new DatabaseManager(driver).open(DataKey.generate())).rejects.toBeInstanceOf(
+      DatabaseKeyError,
+    );
+
+    const image = (await images.read())!;
+    const tampered = new Uint8Array(image.ciphertext);
+    tampered[100] = tampered[100]! ^ 1;
+    await images.write({ ...image, ciphertext: tampered });
+    await expect(new DatabaseManager(driver).open(keys.again())).rejects.toBeInstanceOf(
+      DatabaseKeyError,
+    );
+  });
+
+  it('destroys the data key after opening', async () => {
+    const key = DataKey.generate();
+    const manager = new DatabaseManager(setup().driver);
+    await manager.open(key);
+    expect(key.destroyed).toBe(true);
+    await manager.close();
+  });
+
+  it('reports integrity', async () => {
+    const manager = new DatabaseManager(setup().driver);
+    await manager.open(DataKey.generate());
+    expect(await manager.checkIntegrity()).toEqual({ ok: true, problems: [] });
+    await manager.close();
+  });
+
+  it('upgrades an existing database and keeps its data', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    const v1 = new DatabaseManager(driver);
+    const db = await v1.open(keys.first);
+    await createSettingsRepository(() => db, 'app_settings').set('theme', 'dark');
+    await v1.close();
+
+    const v2: Migration = {
+      version: 2,
+      description: 'Add journal entry word count',
+      sql: 'ALTER TABLE journal_entries ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0;',
+    };
+    const upgraded = await new DatabaseManager(driver, [...schemaMigrations, v2]).open(
+      keys.again(),
+    );
+    expect(await upgraded.query('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
+    expect(
+      (await upgraded.query<{ name: string }>('PRAGMA table_info(journal_entries)')).map(
+        (c) => c.name,
+      ),
+    ).toContain('word_count');
+    expect(await createSettingsRepository(() => upgraded, 'app_settings').get('theme')).toBe(
+      'dark',
+    );
+    await upgraded.close();
+  });
+
+  it('rolls back a failing migration and leaves the version unchanged', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    await (await new DatabaseManager(driver).open(keys.first)).close();
+    const broken: Migration = {
+      version: 2,
+      description: 'broken',
+      sql: 'CREATE TABLE ok_table (x INTEGER); NOT VALID SQL;',
+    };
+    await expect(
+      new DatabaseManager(driver, [...schemaMigrations, broken]).open(keys.again()),
+    ).rejects.toThrow();
+    const manager = new DatabaseManager(driver);
+    const db = await manager.open(keys.again());
+    expect(await db.query('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    expect(await db.query("SELECT name FROM sqlite_schema WHERE name = 'ok_table'")).toEqual([]);
+    await manager.close();
+  });
+
+  it('refuses to open a database newer than the app', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    const v2: Migration = {
+      version: 2,
+      description: 'future',
+      sql: 'CREATE TABLE future (x INTEGER);',
+    };
+    await (await new DatabaseManager(driver, [...schemaMigrations, v2]).open(keys.first)).close();
+    await expect(new DatabaseManager(driver).open(keys.again())).rejects.toThrow(
+      /newer than this app/,
+    );
+  });
+
+  it('holds the cross-tab lock while open and refuses a second opener', async () => {
+    let held = false;
+    const acquireLock = async () => {
+      if (held) return null;
+      held = true;
+      return () => {
+        held = false;
+      };
+    };
+    const images = createIdbImageStore(createMemoryIdbStore());
+    const keys = keyPair();
+    const first = new DatabaseManager(createWebSqliteDriver({ images, acquireLock }));
+    await first.open(keys.first);
+    await expect(
+      new DatabaseManager(createWebSqliteDriver({ images, acquireLock })).open(keys.again()),
+    ).rejects.toThrow(/another tab/);
+    await first.close();
+    expect(held).toBe(false);
+  });
+});

@@ -6,12 +6,19 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./web": "./src/web/index.ts",
+    "./native": "./src/native/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@daybook/core": "workspace:^"
+    "@capacitor/core": "^9.2.0",
+    "@daybook/core": "workspace:^",
+    "@daybook/repositories": "workspace:^",
+    "@daybook/security": "workspace:^",
+    "@daybook/storage": "workspace:^",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1"
   }
 }

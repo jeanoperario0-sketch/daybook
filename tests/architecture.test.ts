@@ -10,13 +10,36 @@ import { describe, expect, it } from 'vitest';
 const allowed: Record<string, readonly string[]> = {
   '@daybook/core': [],
   '@daybook/repositories': ['@daybook/core'],
-  '@daybook/application': ['@daybook/core', '@daybook/repositories'],
-  '@daybook/database': ['@daybook/core', '@daybook/repositories'],
-  '@daybook/security': ['@daybook/core'],
+  // storage appears only in application's test helpers (src/testing.ts).
+  '@daybook/application': [
+    '@daybook/core',
+    '@daybook/repositories',
+    '@daybook/security',
+    '@daybook/database',
+    '@daybook/storage',
+  ],
+  '@daybook/database': [
+    '@daybook/core',
+    '@daybook/repositories',
+    '@daybook/security',
+    '@daybook/storage',
+  ],
+  '@daybook/security': ['@daybook/core', '@daybook/storage'],
   '@daybook/storage': ['@daybook/core'],
-  '@daybook/platform': ['@daybook/core', '@daybook/storage', '@daybook/security'],
+  '@daybook/platform': [
+    '@daybook/core',
+    '@daybook/storage',
+    '@daybook/security',
+    '@daybook/database',
+  ],
   '@daybook/ui': [],
-  '@daybook/features': ['@daybook/core', '@daybook/application', '@daybook/ui'],
+  // Features read lock state through application; security is used only for PIN validation and recovery-key formatting.
+  '@daybook/features': [
+    '@daybook/core',
+    '@daybook/application',
+    '@daybook/security',
+    '@daybook/ui',
+  ],
 };
 
 const root = resolve(import.meta.dirname, '..');

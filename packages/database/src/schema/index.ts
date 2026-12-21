@@ -1,0 +1,30 @@
+import type { Migration } from '../migration';
+import { initialSchema } from './001-initial';
+
+/** Every schema migration, in order. Append new migrations; never edit shipped ones. */
+export const schemaMigrations: readonly Migration[] = [initialSchema];
+
+/** Application tables created by the schema (excluding bookkeeping). */
+export const applicationTables = [
+  'app_settings',
+  'security_settings',
+  'journal_entries',
+  'journal_tags',
+  'journal_entry_tags',
+  'todos',
+  'todo_categories',
+  'grocery_lists',
+  'grocery_items',
+  'grocery_categories',
+  'mood_entries',
+  'habits',
+  'habit_logs',
+  'goals',
+  'goal_milestones',
+  'attachments',
+  'calendar_events',
+  'reminders',
+  'backup_history',
+] as const;
+
+export type ApplicationTable = (typeof applicationTables)[number];

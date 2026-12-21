@@ -108,6 +108,12 @@ importers:
       '@capacitor/cli':
         specifier: ^9.2.0
         version: 9.2.0
+      '@daybook/database':
+        specifier: workspace:^
+        version: link:../../packages/database
+      '@daybook/security':
+        specifier: workspace:^
+        version: link:../../packages/security
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
@@ -153,23 +159,54 @@ importers:
       '@daybook/core':
         specifier: workspace:^
         version: link:../core
+      '@daybook/database':
+        specifier: workspace:^
+        version: link:../database
       '@daybook/repositories':
         specifier: workspace:^
         version: link:../repositories
+      '@daybook/security':
+        specifier: workspace:^
+        version: link:../security
+    devDependencies:
+      '@daybook/storage':
+        specifier: workspace:^
+        version: link:../storage
 
   packages/core: {}
 
   packages/database:
     dependencies:
+      '@capacitor/core':
+        specifier: ^9.2.0
+        version: 9.2.0
       '@daybook/core':
         specifier: workspace:^
         version: link:../core
+      '@daybook/repositories':
+        specifier: workspace:^
+        version: link:../repositories
+      '@daybook/security':
+        specifier: workspace:^
+        version: link:../security
+      '@daybook/storage':
+        specifier: workspace:^
+        version: link:../storage
+      '@sqlite.org/sqlite-wasm':
+        specifier: 3.55.0-build1
+        version: 3.55.0-build1
 
   packages/features:
     dependencies:
+      '@daybook/application':
+        specifier: workspace:^
+        version: link:../application
       '@daybook/core':
         specifier: workspace:^
         version: link:../core
+      '@daybook/security':
+        specifier: workspace:^
+        version: link:../security
       '@daybook/ui':
         specifier: workspace:^
         version: link:../ui
@@ -195,6 +232,15 @@ importers:
       '@capacitor/preferences':
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
+      '@daybook/core':
+        specifier: workspace:^
+        version: link:../core
+      '@daybook/database':
+        specifier: workspace:^
+        version: link:../database
+      '@daybook/security':
+        specifier: workspace:^
+        version: link:../security
       '@daybook/storage':
         specifier: workspace:^
         version: link:../storage
@@ -210,6 +256,12 @@ importers:
       '@daybook/core':
         specifier: workspace:^
         version: link:../core
+      '@daybook/storage':
+        specifier: workspace:^
+        version: link:../storage
+      hash-wasm:
+        specifier: ^4.13.0
+        version: 4.13.0
 
   packages/storage:
     dependencies:
@@ -2073,6 +2125,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@sqlite.org/sqlite-wasm@3.55.0-build1':
+    resolution: {integrity: sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA==}
+    engines: {node: '>=22'}
+
   '@tailwindcss/node@4.3.5':
     resolution: {integrity: sha512-yT53FzV4ke0cr/BguDxhWMpm5MJu1O2muzk+tKw6lKHjODAsYArBbWwFbJiaksfzFv1tpkO9QHGzmfs1hJT66g==}
 
@@ -2945,6 +3001,9 @@ packages:
   has-tostringtag@1.0.2:
     resolution: {integrity: sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==}
     engines: {node: '>= 0.4'}
+
+  hash-wasm@4.13.0:
+    resolution: {integrity: sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==}
 
   hashery@1.5.1:
     resolution: {integrity: sha512-iZyKG96/JwPz1N55vj2Ie2vXbhu440zfUfJvSwEqEbeLluk7NnapfGqa7LH0mOsnDxTF85Mx8/dyR6HfqcbmbQ==}
@@ -6292,6 +6351,8 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.71.1':
     optional: true
 
+  '@sqlite.org/sqlite-wasm@3.55.0-build1': {}
+
   '@tailwindcss/node@4.3.5':
     dependencies:
       '@jridgewell/remapping': 2.3.5
@@ -7239,6 +7300,8 @@ snapshots:
   has-tostringtag@1.0.2:
     dependencies:
       has-symbols: 1.1.0
+
+  hash-wasm@4.13.0: {}
 
   hashery@1.5.1:
     dependencies:

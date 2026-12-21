@@ -5,8 +5,9 @@ calendar, mood tracker, habits and goals in one app. It runs in the browser, ins
 Progressive Web App (PWA), and ships to Android through Capacitor. There is no backend: data
 stays on the device.
 
-> **Status:** Phase 1 (foundation and infrastructure) is complete. Every area has a placeholder
-> page; no business features exist yet. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+> **Status:** Phase 2 (database and security foundation) is complete. Data is stored encrypted
+> behind a PIN, with a recovery key. The areas are still placeholder pages; no business features
+> exist yet. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 ## Requirements
 
@@ -54,13 +55,13 @@ apps/
     e2e/               Playwright smoke tests
 packages/
   core/                Domain primitives (Result, ids, dates, clock)
-  application/         Use-case contract and application service registry
+  application/         Application services, including the app lock service
   repositories/        Persistence contracts
-  database/            Database driver and migration contracts
-  security/            Encryption, key and secret-store contracts
-  storage/             Key-value preference stores
+  database/            Encrypted SQLite drivers (web, Android), schema and migrations
+  security/            Key vault, PIN and recovery-key handling, encryption helpers
+  storage/             Key-value preference stores and an IndexedDB record store
   platform/            Platform detection and platform adapters
-  features/            Feature modules (one per product area) and their pages
+  features/            Feature modules, their pages, and the lock and setup screens
   ui/                  Design tokens and shadcn/ui components
 tests/                 Cross-package architecture tests
 ```
@@ -81,6 +82,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, boundaries, platform and UI conventions
+- [SECURITY.md](SECURITY.md): encryption, PIN and recovery design, limitations and known risks
 - [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md): what is built, verified and outstanding
 - [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md): planned phases
 - [CHANGELOG.md](CHANGELOG.md): release notes

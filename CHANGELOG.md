@@ -8,6 +8,31 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 2 security: envelope encryption with a random data key wrapped by an Argon2id PIN key
+  and a recovery key, sealed by a device key (Android Keystore or a non-extractable Web Crypto key).
+- Six-digit PIN setup, verification, change and escalating throttling; the app always starts locked,
+  with manual and automatic lock.
+- Recovery key: one-time display, typed verification, offline PIN reset and rotation.
+- Encrypted databases: SQLite WASM with an AES-256-GCM image in IndexedDB on the web, SQLCipher 4 on
+  Android, with no plaintext fallback.
+- Database manager with foreign-key enforcement, integrity checks, transactions and versioned
+  migrations; initial schema with 19 tables and 14 indexes.
+- Android `DaybookDatabase` and `DaybookSecurity` Capacitor plugins and instrumented tests;
+  Android backups disabled.
+- Lock, setup and recovery screens; lock buttons; Settings security section.
+- SECURITY.md describing the design, limitations and unresolved risks.
+- ESLint `no-console` rule.
+
+### Changed
+
+- The security, database, platform and application packages now hold implementations, not only
+  contracts; package boundaries updated in ARCHITECTURE.md.
+- Settings is no longer a placeholder.
+
+### Removed
+
+- Phase 1 placeholder contracts `CipherService`, `KeyDerivation` and `SecretStore`.
+
 - Phase 1 foundation: pnpm workspace with `apps/web` and nine packages (`core`,
   `application`, `repositories`, `database`, `security`, `storage`, `platform`, `features`,
   `ui`).

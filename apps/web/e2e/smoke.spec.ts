@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { setUpDaybook } from './helpers';
 
 const areas = [
   { title: 'Journal', path: '/journal' },
@@ -35,7 +36,7 @@ async function navigateTo(page: Page, title: string) {
 }
 
 test('dashboard loads with today and every area', async ({ page }) => {
-  await page.goto('/');
+  await setUpDaybook(page);
   await expect(page).toHaveTitle('Dashboard · Daybook');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   for (const area of areas) {
@@ -46,7 +47,7 @@ test('dashboard loads with today and every area', async ({ page }) => {
 });
 
 test('every area is reachable through navigation', async ({ page }) => {
-  await page.goto('/');
+  await setUpDaybook(page);
   for (const area of areas) {
     await navigateTo(page, area.title);
     await expect(page).toHaveURL(area.path);
@@ -55,7 +56,7 @@ test('every area is reachable through navigation', async ({ page }) => {
 });
 
 test('layout matches the screen size', async ({ page }) => {
-  await page.goto('/');
+  await setUpDaybook(page);
   const sidebar = page.getByRole('complementary');
   const tabBar = page.getByRole('navigation', { name: 'Main' }).last();
   if (isMobile(page)) {
@@ -73,7 +74,7 @@ test('layout matches the screen size', async ({ page }) => {
 });
 
 test('deep links load directly', async ({ page }) => {
-  await page.goto('/goals');
+  await setUpDaybook(page, '/goals');
   await expect(page.getByRole('heading', { level: 1, name: 'Goals' })).toBeVisible();
 });
 

@@ -1,6 +1,11 @@
-import { featureGroupLabels, featuresInGroup, type FeatureGroup } from '@daybook/features';
+import {
+  featureGroupLabels,
+  featuresInGroup,
+  useServices,
+  type FeatureGroup,
+} from '@daybook/features';
 import { cn } from '@daybook/ui';
-import type { LucideIcon } from 'lucide-react';
+import { Lock, type LucideIcon } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { Ribbon } from './Ribbon';
 
@@ -34,6 +39,7 @@ function SidebarLink({ to, label, icon: Icon }: { to: string; label: string; ico
 /** Desktop and tablet navigation: the bookcloth cover down the left edge. */
 export function Sidebar() {
   const [settings] = featuresInGroup('system');
+  const { lock } = useServices().app;
 
   return (
     <aside className="fixed inset-y-0 left-0 hidden w-sidebar flex-col bg-sidebar text-sidebar-foreground md:flex">
@@ -58,8 +64,16 @@ export function Sidebar() {
         ))}
 
         {settings && (
-          <div className="mt-auto border-t border-white/10 pt-4">
+          <div className="mt-auto grid gap-0.5 border-t border-white/10 pt-4">
             <SidebarLink to={settings.path} label={settings.title} icon={settings.icon} />
+            <button
+              type="button"
+              onClick={() => void lock.lock('manual')}
+              className="flex h-10 items-center gap-3 rounded-md px-3 text-sidebar-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-sidebar-ribbon"
+            >
+              <Lock className="size-[1.125rem] shrink-0" aria-hidden />
+              Lock Daybook
+            </button>
           </div>
         )}
       </nav>

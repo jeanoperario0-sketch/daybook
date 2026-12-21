@@ -34,3 +34,10 @@ export interface Repository<T extends Identified<K>, K extends string> {
 export interface UnitOfWork {
   run<T>(work: () => Promise<T>): Promise<T>;
 }
+
+/** Typed key-value settings. Values are JSON-serializable. */
+export interface SettingsRepository {
+  get<T>(key: string): Promise<T | undefined>;
+  set<T>(key: string, value: T): Promise<void>;
+  remove(key: string): Promise<void>;
+}

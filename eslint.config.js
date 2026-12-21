@@ -32,6 +32,8 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      // Logs can leak personal data or key material. Use none in app code.
+      'no-console': 'error',
       'no-restricted-imports': [
         'error',
         {
@@ -44,6 +46,11 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // Build scripts and config files may print.
+    files: ['**/*.config.{js,ts}', 'scripts/**'],
+    rules: { 'no-console': 'off' },
   },
   {
     // shadcn/ui components export their variant helpers next to the component.

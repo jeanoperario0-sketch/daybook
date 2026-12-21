@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@daybook/application": "workspace:^",
     "@daybook/core": "workspace:^",
+    "@daybook/security": "workspace:^",
     "@daybook/ui": "workspace:^",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

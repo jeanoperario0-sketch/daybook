@@ -14,6 +14,9 @@
   "dependencies": {
     "@capacitor/core": "^9.2.0",
     "@capacitor/preferences": "^9.0.2",
+    "@daybook/core": "workspace:^",
+    "@daybook/database": "workspace:^",
+    "@daybook/security": "workspace:^",
     "@daybook/storage": "workspace:^"
   }
 }
