@@ -1,6 +1,6 @@
 # Daybook development status
 
-**Current phase:** Phase 3 (journal): complete, awaiting approval
+**Current phase:** Phase 3 (journal): complete, approved 2026-12-21
 **Last updated:** 2026-12-21
 **Branch:** `feature/phase-3-journal` (from `feature/phase-2-database-security`, not merged)
 

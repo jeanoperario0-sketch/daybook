@@ -16,7 +16,7 @@ Encrypted SQLite on web (WASM, encrypted image) and Android (SQLCipher), version
 areas, PIN with throttling, envelope encryption, recovery key, lock screen and auto-lock. Carried
 over: running the Android instrumented tests on a device.
 
-## Phase 3: Journal (complete, awaiting approval)
+## Phase 3: Journal (complete)
 
 Journal home, editor with autosave and drafts, categories, tags and favorites, full-text search with
 filters, journal activity in the calendar, light and dark themes. Carried over: running the Android
