@@ -18,6 +18,7 @@ import {
   createIdbBlobStore,
   createIdbStore,
   requireFileId,
+  StorageFullError,
   type BlobStore,
 } from '@daybook/storage';
 import type { PlatformInfo } from './detect';
@@ -100,6 +101,8 @@ export interface DaybookFilesPlugin {
   read(options: { id: string }): Promise<{ data: string | null }>;
   remove(options: { id: string }): Promise<void>;
   list(): Promise<{ ids: string[] }>;
+  /** Bytes free on the volume that holds the app's files. */
+  freeSpace(): Promise<{ bytes: number }>;
   /** Deletes temporary copies the camera and photo picker leave in app storage. */
   discardCaptures(): Promise<void>;
   /** Lets the person choose where to save a file (Storage Access Framework). */
@@ -115,7 +118,15 @@ export const DaybookFiles = registerPlugin<DaybookFilesPlugin>('DaybookFiles');
 /** Encrypted attachment files in the app's private storage (`files/attachments`). */
 export const createAndroidBlobStore = (plugin: DaybookFilesPlugin = DaybookFiles): BlobStore => ({
   kind: 'android-files',
-  put: (id, bytes) => plugin.write({ id: requireFileId(id), data: toBase64(bytes) }),
+  put: async (id, bytes) => {
+    try {
+      await plugin.write({ id: requireFileId(id), data: toBase64(bytes) });
+    } catch (error) {
+      throw (error as { code?: unknown } | null)?.code === 'NO_SPACE'
+        ? new StorageFullError()
+        : error;
+    }
+  },
   get: async (id) => {
     const { data } = await plugin.read({ id: requireFileId(id) });
     return data === null ? undefined : fromBase64(data);
@@ -256,6 +267,54 @@ const appPrivatePersistence: StoragePersistence = {
 
 export type SaveOutcome = 'saved' | 'cancelled';
 
+interface SaveFilePickerWindow {
+  showSaveFilePicker?: (options: {
+    suggestedName: string;
+    types?: { description: string; accept: Record<string, string[]> }[];
+  }) => Promise<{
+    createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+  }>;
+}
+
+/**
+ * Lets the person choose where the file goes where the browser can (Chromium
+ * desktop); elsewhere it is downloaded, and the browser decides or asks.
+ */
+const saveWithPicker = async (
+  name: string,
+  bytes: Uint8Array,
+  type: string,
+): Promise<SaveOutcome> => {
+  const picker = (globalThis as SaveFilePickerWindow).showSaveFilePicker;
+  if (typeof picker !== 'function') return downloadFile(name, bytes, type);
+  const extension = name.slice(name.lastIndexOf('.'));
+  let handle;
+  try {
+    handle = await picker({
+      suggestedName: name,
+      types: [{ description: 'Daybook backup', accept: { [type]: [extension] } }],
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
+    // Blocked (no user gesture left, or a policy): fall back to a download.
+    return downloadFile(name, bytes, type);
+  }
+  const writable = await handle.createWritable();
+  await writable.write(new Blob([new Uint8Array(bytes)], { type }));
+  await writable.close();
+  return 'saved';
+};
+
+/** Free space the browser grants this site, or null when it will not say. */
+const browserFreeSpace = async (): Promise<number | null> => {
+  try {
+    const { quota, usage } = (await navigator.storage?.estimate?.()) ?? {};
+    return typeof quota === 'number' && typeof usage === 'number' ? quota - usage : null;
+  } catch {
+    return null;
+  }
+};
+
 const downloadFile = async (
   name: string,
   bytes: Uint8Array,
@@ -281,7 +340,12 @@ const downloadFile = async (
 
 export interface MediaAdapters {
   /** Null where attachments cannot be stored safely (unsupported platform). */
-  readonly support: { readonly files: BlobStore; readonly images: ImageProcessor } | null;
+  readonly support: {
+    readonly files: BlobStore;
+    readonly images: ImageProcessor;
+    /** Bytes free for attachment files, or null when the platform will not say. */
+    readonly availableSpace?: () => Promise<number | null>;
+  } | null;
   readonly persistence: StoragePersistence;
   /** Android only; browsers use file inputs and the camera through `getUserMedia`. */
   readonly nativePhotos: NativePhotos | null;
@@ -291,7 +355,11 @@ export interface MediaAdapters {
 export const createMediaAdapters = (platform: PlatformInfo): MediaAdapters => {
   if (platform.kind === 'android') {
     return {
-      support: { files: createAndroidBlobStore(), images: createCanvasImageProcessor() },
+      support: {
+        files: createAndroidBlobStore(),
+        images: createCanvasImageProcessor(),
+        availableSpace: async () => (await DaybookFiles.freeSpace()).bytes,
+      },
       persistence: appPrivatePersistence,
       nativePhotos: createNativePhotos(),
       saveFile: async (name, bytes, type) =>
@@ -312,9 +380,10 @@ export const createMediaAdapters = (platform: PlatformInfo): MediaAdapters => {
     support: {
       files: createIdbBlobStore(createIdbStore('daybook-files', 'files')),
       images: createCanvasImageProcessor(),
+      availableSpace: browserFreeSpace,
     },
     persistence: browserPersistence(),
     nativePhotos: null,
-    saveFile: downloadFile,
+    saveFile: saveWithPicker,
   };
 };

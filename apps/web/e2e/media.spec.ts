@@ -134,7 +134,38 @@ test('attaches photos and a voice note offline, keeps them through a restart, an
     .toBe(2);
 });
 
-test('makes an encrypted backup and restores it with the recovery key', async ({ page }) => {
+/** Stands in for the browser's "Save as" dialog and keeps what was written. */
+const stubSavePicker = (page: Page) =>
+  page.addInitScript(() => {
+    const target = window as unknown as {
+      savedFiles: { name: string; base64: string }[];
+      showSaveFilePicker: (options: { suggestedName: string }) => Promise<unknown>;
+    };
+    target.savedFiles = [];
+    target.showSaveFilePicker = async ({ suggestedName }) => ({
+      createWritable: async () => {
+        const parts: Blob[] = [];
+        return {
+          write: async (data: Blob) => void parts.push(data),
+          close: async () => {
+            const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+            let binary = '';
+            for (const byte of bytes) binary += String.fromCharCode(byte);
+            target.savedFiles.push({ name: suggestedName, base64: btoa(binary) });
+          },
+        };
+      },
+    });
+  });
+
+const savedFiles = async (page: Page) =>
+  (
+    await page.evaluate(
+      () => (window as unknown as { savedFiles: { name: string; base64: string }[] }).savedFiles,
+    )
+  ).map(({ name, base64 }) => ({ name, bytes: Buffer.from(base64, 'base64') }));
+
+const makeDiaryWithPhoto = async (page: Page) => {
   const recoveryKey = await setUpDaybook(page, '/journal');
   await newEntry(page, 'Lighthouse');
   await page.getByTestId('photo-input').setInputFiles({
@@ -145,18 +176,35 @@ test('makes an encrypted backup and restores it with the recovery key', async ({
   await expect(page.getByText('Photo added')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Save entry' }).click();
   await expect(page).toHaveURL('/journal');
+  return recoveryKey;
+};
+
+const expectLighthouseWithPhoto = async (page: Page) => {
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Lighthouse/ })
+    .first()
+    .click();
+  await expect(page.getByRole('list', { name: 'Photos' }).locator('img')).toHaveCount(1, {
+    timeout: 15_000,
+  });
+};
+
+test('saves an encrypted backup where the person chooses, and restores it over newer data', async ({
+  page,
+}) => {
+  await stubSavePicker(page);
+  const recoveryKey = await makeDiaryWithPhoto(page);
 
   await page.goto('/settings');
   await unlock(page);
   await expect(page.getByText(/^1 photo · 0 voice notes/)).toBeVisible({ timeout: 20_000 });
-  const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Create backup' }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/^daybook-backup-\d{4}-\d{2}-\d{2}\.daybook$/);
-  const backup = await readFile((await download.path())!);
-  expect(backup.subarray(0, 14).toString()).toBe('DAYBOOK-BACKUP');
-  expect(backup.includes('Lighthouse')).toBe(false);
-  await expect(page.getByText(/^Backup saved/)).toBeVisible();
+  await expect(page.getByText(/^Backup saved/)).toBeVisible({ timeout: 20_000 });
+  const [saved] = await savedFiles(page);
+  expect(saved!.name).toMatch(/^daybook-backup-\d{4}-\d{2}-\d{2}\.daybook$/);
+  expect(saved!.bytes.subarray(0, 14).toString()).toBe('DAYBOOK-BACKUP');
+  expect(saved!.bytes.includes('Lighthouse')).toBe(false);
 
   // Delete the entry, then bring it back from the backup.
   await page.goto('/journal');
@@ -173,15 +221,27 @@ test('makes an encrypted backup and restores it with the recovery key', async ({
   await page.goto('/settings');
   await unlock(page);
   await page.getByRole('button', { name: 'Restore…' }).click();
-  const form = page.getByRole('form', { name: 'Restore from a backup' });
+  const form = page.getByRole('form', { name: 'Choose a backup' });
   await form.getByLabel('Backup file').setInputFiles({
-    name: download.suggestedFilename(),
+    name: saved!.name,
     mimeType: 'application/octet-stream',
-    buffer: backup,
+    buffer: saved!.bytes,
   });
-  await expect(form.getByText(/^Backup made /)).toBeVisible();
+  await expect(form.getByText(/ · made /)).toBeVisible();
   await form.getByLabel('Recovery key').fill(recoveryKey);
-  await form.getByRole('button', { name: 'Restore backup' }).click();
+  await form.getByRole('button', { name: 'Check the backup' }).click();
+
+  const preview = page.getByRole('region', { name: 'Backup to restore' });
+  await expect(preview.getByRole('row', { name: /Journal entries/ })).toHaveText(/1\s*0/, {
+    timeout: 20_000,
+  });
+  await preview.getByRole('button', { name: 'Back up this Daybook first' }).click();
+  await expect(preview.getByText(/^Backup saved/)).toBeVisible({ timeout: 20_000 });
+  // The stub starts empty on each page load, so this is the second backup alone.
+  const [second] = await savedFiles(page);
+  expect(second!.bytes.subarray(0, 14).toString()).toBe('DAYBOOK-BACKUP');
+
+  await preview.getByRole('button', { name: 'Replace with the backup' }).click();
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Replace with the backup' })
@@ -190,10 +250,56 @@ test('makes an encrypted backup and restores it with the recovery key', async ({
 
   await page.goto('/journal');
   await unlock(page);
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: /Lighthouse/ })
-    .first()
-    .click();
-  await expect(page.getByRole('list', { name: 'Photos' }).locator('img')).toHaveCount(1);
+  await expectLighthouseWithPhoto(page);
+});
+
+test('restores a downloaded backup on a fresh installation with only the recovery key', async ({
+  page,
+  browser,
+}) => {
+  // This browser has no "Save as" dialog, so the backup is downloaded.
+  await page.addInitScript(() => {
+    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+  const recoveryKey = await makeDiaryWithPhoto(page);
+  await page.goto('/settings');
+  await unlock(page);
+  await expect(page.getByText(/^1 photo · 0 voice notes/)).toBeVisible({ timeout: 20_000 });
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Create backup' }).click();
+  const download = await downloading;
+  const backup = await readFile((await download.path())!);
+
+  // A different browser profile: nothing of the first installation is there.
+  const fresh = await browser.newContext();
+  const other = await fresh.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('heading', { name: 'Choose a PIN' })).toBeVisible();
+  await other.getByRole('button', { name: 'Restore from a backup' }).click();
+  const form = other.getByRole('form', { name: 'Choose a backup' });
+  await form.getByLabel('Backup file').setInputFiles({
+    name: download.suggestedFilename(),
+    mimeType: 'application/octet-stream',
+    buffer: backup,
+  });
+  await form.getByLabel('Recovery key').fill('AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG');
+  await form.getByRole('button', { name: 'Check the backup' }).click();
+  await expect(form.getByRole('alert')).toBeVisible({ timeout: 20_000 });
+  await form.getByLabel('Recovery key').fill(recoveryKey);
+  await form.getByRole('button', { name: 'Check the backup' }).click();
+
+  await expect(other.getByRole('heading', { name: 'This backup is complete' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await other.getByRole('button', { name: 'Choose a PIN' }).click();
+  await other.getByLabel('Choose a six-digit PIN').pressSequentially('739164');
+  await other.getByLabel('Type it again').pressSequentially('739164');
+  // The app itself opens: no recovery key screen, since the key stays the same.
+  await expect(other.getByRole('navigation').first()).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByRole('heading', { name: /recovery key/i })).toBeHidden();
+
+  await other.goto('/journal');
+  await unlock(other, '739164');
+  await expectLighthouseWithPhoto(other);
+  await fresh.close();
 });

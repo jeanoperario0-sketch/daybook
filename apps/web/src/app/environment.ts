@@ -31,6 +31,7 @@ export const assembleEnvironment = (
     security: lockSupport(adapters),
     // Attachments are only offered where the database itself is encrypted.
     media: adapters.security.supported ? adapters.media.support : null,
+    appVersion: import.meta.env.APP_VERSION ?? '0.0.0-dev',
   });
   return {
     services,

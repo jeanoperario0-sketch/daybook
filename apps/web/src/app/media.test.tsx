@@ -264,24 +264,39 @@ describe('storage and backup settings', () => {
     await services.journal.remove(entry.id);
     await seed(services, 'Written after the backup');
     await user.click(screen.getByRole('button', { name: 'Restore…' }));
-    const form = screen.getByRole('form', { name: 'Restore from a backup' });
+    const form = screen.getByRole('form', { name: 'Choose a backup' });
     await user.upload(
       within(form).getByLabelText('Backup file'),
       new File([new Uint8Array(backup!.bytes)], backup!.name),
     );
-    expect(await within(form).findByText(/^Backup made /)).toBeInTheDocument();
+    expect(await within(form).findByText(/· made .* · Daybook /)).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Recovery key'), 'WRONG-KEY');
-    await user.click(within(form).getByRole('button', { name: 'Restore backup' }));
-    await user.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', {
-        name: 'Replace with the backup',
-      }),
-    );
-    expect(await within(form).findByRole('alert')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Check the backup' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/seven groups of four/);
 
     await user.clear(within(form).getByLabelText('Recovery key'));
     await user.type(within(form).getByLabelText('Recovery key'), recoveryKey!);
-    await user.click(within(form).getByRole('button', { name: 'Restore backup' }));
+    await user.click(within(form).getByRole('button', { name: 'Check the backup' }));
+
+    // The preview compares the backup with what is here, and nothing has changed yet.
+    const preview = await screen.findByRole('region', { name: 'Backup to restore' });
+    const ledger = within(preview).getByRole('table');
+    expect(within(ledger).getByRole('columnheader', { name: 'In backup' })).toBeInTheDocument();
+    expect(within(ledger).getByRole('columnheader', { name: 'Here now' })).toBeInTheDocument();
+    const entries = within(ledger).getByRole('row', { name: /Journal entries/ });
+    expect(
+      within(entries)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['1', '1']);
+    expect(within(preview).getByText(/added or changed after this backup/)).toBeInTheDocument();
+    expect(await services.journal.get(entry.id)).toBeFalsy();
+
+    await user.click(within(preview).getByRole('button', { name: 'Back up this Daybook first' }));
+    expect(await within(preview).findByText(/^Backup saved \(/)).toBeInTheDocument();
+    expect(media.saved).toHaveLength(2);
+
+    await user.click(within(preview).getByRole('button', { name: 'Replace with the backup' }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', {
         name: 'Replace with the backup',
@@ -296,9 +311,54 @@ describe('storage and backup settings', () => {
     const user = userEvent.setup({ applyAccept: false });
     await renderApp('/settings');
     await user.click(await screen.findByRole('button', { name: 'Restore…' }));
-    const form = screen.getByRole('form', { name: 'Restore from a backup' });
+    const form = screen.getByRole('form', { name: 'Choose a backup' });
     await user.upload(within(form).getByLabelText('Backup file'), new File(['hello'], 'notes.txt'));
     expect(await within(form).findByRole('alert')).toHaveTextContent(/not a Daybook backup/);
-    expect(within(form).getByRole('button', { name: 'Restore backup' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Check the backup' })).toBeDisabled();
+  });
+});
+
+describe('restoring on a new installation', () => {
+  it('opens a backup with the recovery key, then sets a PIN and restores it', async () => {
+    const user = userEvent.setup();
+    const first = await renderApp('/settings');
+    const entry = await seed(first.services, 'Lighthouse');
+    await first.services.media.attachPhoto(entry.id, new Uint8Array([0xff, 0xd8, 0xff, 1]), 'Lamp');
+    const made = await first.services.backup.create();
+    if (!made.ok) throw new Error(made.error.message);
+    const recoveryKey = first.recoveryKey!;
+    first.unmount();
+
+    const second = await renderApp('/', { start: 'new' });
+    expect(await screen.findByRole('heading', { name: 'Choose a PIN' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore from a backup' }));
+    const form = await screen.findByRole('form', { name: 'Choose a backup' });
+    await user.upload(
+      within(form).getByLabelText('Backup file'),
+      new File([new Uint8Array(made.value.bytes)], made.value.fileName),
+    );
+    await user.type(within(form).getByLabelText('Recovery key'), recoveryKey);
+    await user.click(within(form).getByRole('button', { name: 'Check the backup' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'This backup is complete' }),
+    ).toBeInTheDocument();
+    const ledger = screen.getByRole('table');
+    expect(within(ledger).queryByRole('columnheader', { name: 'Here now' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Choose a PIN' }));
+    await user.keyboard('739164');
+    await user.keyboard('739164');
+
+    // No recovery key screen: the key the person already has stays theirs.
+    await waitFor(
+      async () => expect((await second.services.journal.get(entry.id))?.title).toBe('Lighthouse'),
+      { timeout: 8000 },
+    );
+    expect(await second.services.media.list(entry.id)).toHaveLength(1);
+    expect(second.lock.getSnapshot().recoveryKeyVerified).toBe(true);
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: /PIN|Restoring|recovery key/i })).toBeNull(),
+    );
+    expect(screen.getAllByRole('navigation').length).toBeGreaterThan(0);
   });
 });

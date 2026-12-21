@@ -8,6 +8,20 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 7 backup format 2: a random key per backup, sealed to the recovery key and independent of
+  the database key; a readable header with format, app and schema versions; a manifest with rows
+  per table and each file's size and SHA-256; one record per table. Saved through a "Save as"
+  dialog where the browser has one.
+- Phase 7 restore: the whole file is opened and checked, rebuilt in a scratch database (older
+  schemas upgraded, SQLite integrity and foreign key checks), compared with this Daybook (counts
+  and records changed since the backup), and applied in one transaction only after every check.
+  Free space is checked first; a full device, a failed write or an interrupted restore leave the
+  existing data unchanged. "Back up this Daybook first" before replacing.
+- Restore from a backup on a fresh installation, from the first screen, keeping the same recovery
+  key.
+- Settings asks installations from before this version for the recovery key once to turn on
+  backups.
+
 - Phase 6 photos: add several photos from a file picker, take a photo (Android camera, a live
   camera in the browser), prints on the journal entry, a full-screen viewer with previous and
   next, remove with Undo. Files are checked by content (SVG, HTML and other types refused),
@@ -90,6 +104,12 @@ All notable changes to Daybook are recorded here. The format follows
 - ESLint `no-console` rule.
 
 ### Changed
+
+- Backup and restore messages say what went wrong: not a backup, damaged, cut short, made by a
+  newer version, mistyped key, wrong key, not enough space.
+- The backup file field no longer filters by type (Android's chooser could hide the file).
+- Phase 6 backups (format 1) are still read; restores into an older schema are migrated instead of
+  refused.
 
 - Dark mode follows the appearance setting through `<html data-theme>` instead of the media query
   alone.

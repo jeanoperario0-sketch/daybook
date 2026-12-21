@@ -1,5 +1,11 @@
 import { systemClock, type Clock } from '@daybook/core';
 import { openBytes, sealBytes, type SealedBox } from './aes-gcm';
+import {
+  createBackupRecipient,
+  isBackupRecipient,
+  recipientMatches,
+  type BackupRecipient,
+} from './backup-keys';
 import { fromBase64, randomBytes, toBase64, utf8, zeroize, type Bytes } from './bytes';
 import { DataKey } from './data-key';
 import type { DeviceKeyStore } from './device-key';
@@ -14,7 +20,12 @@ import {
   type PinKdfRecord,
 } from './pin-kdf';
 import { validatePin, type PinProblem } from './pin-policy';
-import { deriveRecoveryKek, generateRecoveryKey, parseRecoveryKey } from './recovery-key';
+import {
+  deriveRecoveryKek,
+  displayRecoveryKey,
+  generateRecoveryKey,
+  parseRecoveryKey,
+} from './recovery-key';
 import type { SecretRecordStore } from './record-store';
 import {
   attemptsBeforeLockout,
@@ -45,6 +56,12 @@ interface VaultDocument {
     readonly createdAt: string;
   };
   readonly attempts: { readonly pin: AttemptState; readonly recovery: AttemptState };
+  /**
+   * Opens backups with the recovery key. Absent in vaults made before backups
+   * were independent of the data key; added the next time the recovery key
+   * is typed, created or confirmed.
+   */
+  readonly backup?: BackupRecipient;
   readonly createdAt: string;
   readonly pinChangedAt: string;
 }
@@ -114,6 +131,7 @@ export type RecoveryResetResult =
   { readonly ok: true; readonly dataKey: DataKey } | AttemptFailure | WeakPin | BadRecoveryKey;
 export type RotateRecoveryResult =
   { readonly ok: true; readonly recoveryKey: string } | AttemptFailure;
+export type EnableBackupsResult = { readonly ok: true } | AttemptFailure | BadRecoveryKey;
 
 export interface AttemptSummary {
   readonly pin: {
@@ -181,27 +199,45 @@ export class KeyVault {
     });
   }
 
-  /** Creates the vault with a new random data key. Refuses to replace an existing vault. */
+  /**
+   * Creates the vault with a new random data key. Refuses to replace an
+   * existing vault. A recovery key the person already holds (from a backup
+   * being restored on a new device) can be kept instead of issuing a new one.
+   */
   create(
     pin: string,
-  ): Promise<{ readonly dataKey: DataKey; readonly recoveryKey: string } | WeakPin> {
+    options: { readonly recoveryKey?: string } = {},
+  ): Promise<
+    { readonly dataKey: DataKey; readonly recoveryKey: string } | WeakPin | BadRecoveryKey
+  > {
     return this.#exclusive(async () => {
       const check = validatePin(pin);
       if (!check.ok) return { ok: false, reason: 'weak-pin', problem: check.problem } as const;
-      if (await this.exists()) throw new Error('A key vault already exists on this device.');
+      let kept: Bytes | undefined;
+      if (options.recoveryKey !== undefined) {
+        const parsed = await parseRecoveryKey(options.recoveryKey);
+        if (!parsed.ok)
+          return { ok: false, reason: 'invalid-recovery-key', detail: parsed.error } as const;
+        kept = parsed.bytes;
+      }
+      if (await this.exists()) {
+        zeroize(kept);
+        throw new Error('A key vault already exists on this device.');
+      }
 
       const dataKey = DataKey.generate();
       const keyBytes = dataKey.exportBytes();
       try {
         const now = this.#clock.now().toISOString();
         const pinWrap = await this.#wrapForPin(keyBytes, pin);
-        const recovery = await this.#wrapForRecovery(keyBytes);
+        const recovery = await this.#wrapForRecovery(keyBytes, kept);
         await this.#save({
           format: 'daybook-key-vault',
           version: 1,
           pin: pinWrap,
           recovery: { salt: recovery.salt, wrappedKey: recovery.wrappedKey, createdAt: now },
           attempts: { pin: NO_ATTEMPTS, recovery: NO_ATTEMPTS },
+          backup: recovery.recipient,
           createdAt: now,
           pinChangedAt: now,
         });
@@ -211,6 +247,7 @@ export class KeyVault {
         throw error;
       } finally {
         zeroize(keyBytes);
+        zeroize(kept);
       }
     });
   }
@@ -264,6 +301,7 @@ export class KeyVault {
           ...doc,
           pin: await this.#wrapForPin(result.keyBytes, newPin),
           attempts: { pin: NO_ATTEMPTS, recovery: NO_ATTEMPTS },
+          backup: await this.#recipientFor(doc, parsed.bytes),
           pinChangedAt: this.#clock.now().toISOString(),
         });
         return { ok: true, dataKey: DataKey.adopt(result.keyBytes) } as const;
@@ -288,6 +326,7 @@ export class KeyVault {
             wrappedKey: recovery.wrappedKey,
             createdAt: this.#clock.now().toISOString(),
           },
+          backup: recovery.recipient,
         });
         return { ok: true, recoveryKey: recovery.display } as const;
       } finally {
@@ -305,6 +344,39 @@ export class KeyVault {
     return this.#exclusive(async () => {
       const doc = await this.#load();
       return { salt: doc.recovery.salt, wrappedKey: doc.recovery.wrappedKey };
+    });
+  }
+
+  /** Who can open new backups, or null when the vault predates independent backup keys. */
+  backupRecipient(): Promise<BackupRecipient | null> {
+    return this.#exclusive(async () => {
+      const doc = await this.#load();
+      return isBackupRecipient(doc.backup) ? doc.backup : null;
+    });
+  }
+
+  /**
+   * Sets up backups in a vault made before they had their own keys: the
+   * recovery key is checked against the vault (counted like any recovery
+   * attempt), then a recipient is made for it.
+   */
+  enableBackups(recoveryKey: string): Promise<EnableBackupsResult> {
+    return this.#exclusive(async () => {
+      const parsed = await parseRecoveryKey(recoveryKey);
+      if (!parsed.ok)
+        return { ok: false, reason: 'invalid-recovery-key', detail: parsed.error } as const;
+      try {
+        const result = await this.#attempt('recovery', (doc) =>
+          this.#unwrapWithRecovery(doc, parsed.bytes),
+        );
+        if (!result.ok) return result;
+        zeroize(result.keyBytes);
+        const doc = await this.#load();
+        await this.#save({ ...doc, backup: await this.#recipientFor(doc, parsed.bytes) });
+        return { ok: true } as const;
+      } finally {
+        zeroize(parsed.bytes);
+      }
     });
   }
 
@@ -363,10 +435,19 @@ export class KeyVault {
     return { kdf, wrappedKey: await sealBytes(kek, keyBytes, PIN_WRAP_CONTEXT) };
   }
 
+  /** Wraps the data key for a new recovery key, or for `kept`, one the person already holds. */
   async #wrapForRecovery(
     keyBytes: Bytes,
-  ): Promise<{ salt: string; wrappedKey: SealedBox; display: string }> {
-    const recovery = await generateRecoveryKey();
+    kept?: Bytes,
+  ): Promise<{
+    salt: string;
+    wrappedKey: SealedBox;
+    display: string;
+    recipient: BackupRecipient;
+  }> {
+    const recovery = kept
+      ? { bytes: new Uint8Array(kept), display: await displayRecoveryKey(kept) }
+      : await generateRecoveryKey();
     try {
       const salt = randomBytes(RECOVERY_SALT_BYTES);
       const kek = await deriveRecoveryKek(recovery.bytes, salt);
@@ -374,10 +455,19 @@ export class KeyVault {
         salt: toBase64(salt),
         wrappedKey: await sealBytes(kek, keyBytes, RECOVERY_WRAP_CONTEXT),
         display: recovery.display,
+        recipient: await createBackupRecipient(recovery.bytes),
       };
     } finally {
       zeroize(recovery.bytes);
     }
+  }
+
+  /** Keeps the vault's recipient if it belongs to this recovery key; otherwise makes one. */
+  async #recipientFor(doc: VaultDocument, recoveryBytes: Bytes): Promise<BackupRecipient> {
+    if (isBackupRecipient(doc.backup) && (await recipientMatches(doc.backup, recoveryBytes))) {
+      return doc.backup;
+    }
+    return createBackupRecipient(recoveryBytes);
   }
 
   async #unwrapWithPin(doc: VaultDocument, pin: string): Promise<Bytes> {

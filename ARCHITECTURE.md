@@ -266,16 +266,32 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   the stored type, or a `missing` or `damaged` error. Purge after unlock deletes removed rows,
   rows of deleted or never-saved owners, then their files, then any file no row refers to; files
   being written are skipped.
-- **`BackupService`** (`application/src/backup`) writes and reads the `.daybook` format
-  (`backup-format.ts`). `dumpDatabase` and `replaceDatabase` (`database/src/backup-data.ts`) read
-  and replace every table except `security_settings` and `backup_history`, checking tables and
-  columns against the live schema and foreign keys before commit. Each backup is recorded in
-  `backup_history`.
+- **Backups** (`application/src/backup`), in four steps, each its own file:
+  - `backup-format.ts`: the `.daybook` container (header, typed records, per-record AES-GCM bound
+    to the header digest, position and type). Versions 1 and 2 are read; 2 is written.
+  - `backup-reader.ts`: `readBackup(file, recoveryKey)` opens the content key (or, for format 1,
+    the data key) and checks every record against the manifest. Pure: no lock, no storage.
+  - `backup-staging.ts`: `stageRestore` rebuilds the backup in a scratch in-memory SQLite
+    (`openScratchDatabase` in `database/web`), at the backup's schema (`migrateTo`), migrates it
+    up, runs `integrity_check` and `foreign_key_check`, checks attachment files and gives every
+    file a new id. The result is a dump at the current schema.
+  - `BackupService`: `create` (needs the vault's backup recipient; `enable` makes one for older
+    installations), `describe`, `prepareRestore` (works before setup; returns a preview with
+    `contentSummary` and `changedSince`), `applyRestore` (space check, `MediaService.stageFiles`,
+    `replaceDatabase`, clean-up, sweep, then `refresh()` on every module service) and
+    `discardRestore`. A prepared restore is dropped on lock.
+  `dumpDatabase` and `replaceDatabase` (`database/src/backup-data.ts`) read and replace every
+  table the schema has except `security_settings` and `backup_history`, checking tables and
+  columns against the target schema and foreign keys before commit. Each backup made is recorded
+  in `backup_history`. Backup keys live in `security/src/backup-keys.ts`; the app version comes
+  from `package.json` through Vite's `define`.
 - **UI** (`features/src/media`, `settings/StorageSettings.tsx`): `AttachmentsPanel` in the journal
   editor (add, take, record, prints, viewer, voice-note rows), `useAttachmentUrl` (decrypt to a
   revoked-on-unmount `blob:` URL), `useRecorder` (`MediaRecorder`, time without pauses, microphone
   released on stop or unmount) and `CameraSheet` (live camera through `getUserMedia`). Settings
-  has Storage (totals, persistence, Check files) and Backup (create, restore).
+  has Storage (totals, persistence, Check files) and Backup (create, turn on, restore). The
+  restore UI (`features/src/backup`: `ChooseBackup`, `RestoreLedger`) is shared by Settings and
+  the first-run `SetupFlow`, which offers "Restore from a backup" before a PIN exists.
 
 ## PWA
 

@@ -8,12 +8,12 @@ import {
 import type { SettingsRepository } from '@daybook/repositories';
 import {
   ATTACHMENT_KEY_PURPOSE,
-  BACKUP_KEY_PURPOSE,
   type AttemptFailure,
+  type BackupRecipient,
   type DataKey,
+  type EnableBackupsResult,
   type KeyVault,
   type PinProblem,
-  type RecoveryEnvelope,
 } from '@daybook/security';
 
 export type LockStatus = 'starting' | 'unavailable' | 'needs-setup' | 'locked' | 'unlocked';
@@ -57,6 +57,11 @@ export type RecoveryOutcome =
 export type SetupOutcome =
   | { readonly ok: true; readonly recoveryKey: string }
   | { readonly ok: false; readonly reason: 'weak-pin'; readonly problem: PinProblem }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid-recovery-key';
+      readonly detail: 'format' | 'checksum';
+    }
   | { readonly ok: false; readonly reason: 'busy' };
 
 export type NewRecoveryKeyOutcome =
@@ -93,7 +98,7 @@ export class AppLockService {
   #snapshot: LockSnapshot;
   #locking = false;
   /** Non-extractable keys derived from the data key at unlock; dropped at lock. */
-  #contentKeys: { readonly attachments: CryptoKey; readonly backup: CryptoKey } | null = null;
+  #contentKeys: { readonly attachments: CryptoKey } | null = null;
 
   constructor(support: LockServiceSupport, clock: Clock = systemClock) {
     this.#support = support;
@@ -176,17 +181,29 @@ export class AppLockService {
     }
   }
 
-  /** First run: creates the data key, vault and database. Returns the recovery key for one-time display. */
-  async setupPin(pin: string): Promise<SetupOutcome> {
+  /**
+   * First run: creates the data key, vault and database. Returns the recovery
+   * key for one-time display. When restoring a backup on a new device, the
+   * person's existing recovery key (already proven by opening the backup) is
+   * kept, and counts as confirmed.
+   */
+  async setupPin(
+    pin: string,
+    options: { readonly recoveryKey?: string } = {},
+  ): Promise<SetupOutcome> {
     const { vault, database } = this.#adapters();
     if (this.#snapshot.status !== 'needs-setup') throw new Error('Daybook is already set up.');
     // A database without a vault can never be decrypted again; clear it before starting over.
     if (await database.exists()) await database.destroy();
-    const created = await vault.create(pin);
+    const created = await vault.create(pin, options);
     if (!('dataKey' in created)) return created;
     const opened = await this.#openDatabase(created.dataKey);
     if (!opened.ok) return opened;
-    await this.#securitySettings().set(SETTING_AUTO_LOCK, DEFAULT_AUTO_LOCK_MINUTES);
+    const settings = this.#securitySettings();
+    await settings.set(SETTING_AUTO_LOCK, DEFAULT_AUTO_LOCK_MINUTES);
+    if (options.recoveryKey !== undefined) {
+      await settings.set(SETTING_RECOVERY_VERIFIED, this.#clock.now().toISOString());
+    }
     await this.#afterUnlock();
     return { ok: true, recoveryKey: created.recoveryKey };
   }
@@ -268,20 +285,28 @@ export class AppLockService {
   }
 
   /**
-   * The key that encrypts attachment files, or the one that encrypts backups.
-   * Both are non-extractable CryptoKeys: they can encrypt and decrypt, but
-   * their bytes cannot be read, logged or sent anywhere. Throws when locked.
+   * The key that encrypts attachment files: a non-extractable CryptoKey that
+   * can encrypt and decrypt, but whose bytes cannot be read, logged or sent
+   * anywhere. Throws when locked.
    */
-  contentKey(purpose: 'attachments' | 'backup'): CryptoKey {
+  contentKey(purpose: 'attachments'): CryptoKey {
     this.#requireUnlocked();
     if (!this.#contentKeys) throw new Error('Daybook is locked.');
-    return purpose === 'attachments' ? this.#contentKeys.attachments : this.#contentKeys.backup;
+    return this.#contentKeys[purpose];
   }
 
-  /** The data key wrapped by the recovery key (ciphertext only), for backups. */
-  recoveryEnvelope(): Promise<RecoveryEnvelope> {
+  /** Public half of the backup recipient; null until backups are enabled in an older vault. */
+  backupRecipient(): Promise<BackupRecipient | null> {
     this.#requireUnlocked();
-    return this.#adapters().vault.recoveryEnvelope();
+    return this.#adapters().vault.backupRecipient();
+  }
+
+  /** Older vaults: confirms the recovery key and sets up backup keys for it. */
+  async enableBackups(recoveryKey: string): Promise<EnableBackupsResult> {
+    this.#requireUnlocked();
+    const result = await this.#adapters().vault.enableBackups(recoveryKey);
+    await this.#refreshAttempts();
+    return result;
   }
 
   /** The open database. Throws when locked: callers must not cache it across locks. */
@@ -300,13 +325,9 @@ export class AppLockService {
 
   async #openDatabase(key: DataKey): Promise<{ ok: true } | { ok: false; reason: 'busy' }> {
     try {
-      let keys: { attachments: CryptoKey; backup: CryptoKey };
+      let keys: { attachments: CryptoKey };
       try {
-        const [attachments, backup] = await Promise.all([
-          key.deriveKey(ATTACHMENT_KEY_PURPOSE),
-          key.deriveKey(BACKUP_KEY_PURPOSE),
-        ]);
-        keys = { attachments, backup };
+        keys = { attachments: await key.deriveKey(ATTACHMENT_KEY_PURPOSE) };
       } catch (error) {
         key.destroy();
         throw error;

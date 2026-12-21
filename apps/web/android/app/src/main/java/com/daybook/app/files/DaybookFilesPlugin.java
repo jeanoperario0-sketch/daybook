@@ -80,12 +80,32 @@ public class DaybookFilesPlugin extends Plugin {
         return data;
     }
 
+    /** Bytes kept free so a full write never leaves the device with no room at all. */
+    private static final long SPACE_MARGIN = 1024L * 1024L;
+
+    /** Thrown when the device has no room for a file; reported to JavaScript as {@code NO_SPACE}. */
+    static final class NoSpaceException extends IOException {
+        NoSpaceException() {
+            super("Not enough free space.");
+        }
+    }
+
+    private static boolean isNoSpace(Exception e) {
+        if (e instanceof NoSpaceException) return true;
+        String message = e.getMessage();
+        return message != null && (message.contains("ENOSPC") || message.contains("No space left"));
+    }
+
     @PluginMethod
     public void write(PluginCall call) {
+        File partial = null;
         try {
             File target = fileFor(call);
             byte[] data = Base64.decode(call.getString("data", ""), Base64.NO_WRAP);
-            File partial = new File(target.getParentFile(), target.getName() + PARTIAL);
+            if (target.getParentFile().getUsableSpace() < data.length + SPACE_MARGIN) {
+                throw new NoSpaceException();
+            }
+            partial = new File(target.getParentFile(), target.getName() + PARTIAL);
             try (FileOutputStream out = new FileOutputStream(partial)) {
                 out.write(data);
                 out.getFD().sync();
@@ -99,7 +119,28 @@ public class DaybookFilesPlugin extends Plugin {
         } catch (IllegalArgumentException e) {
             call.reject("Invalid file id.", "INVALID_ID");
         } catch (Exception e) {
-            call.reject("The file could not be written.", "WRITE_FAILED");
+            if (partial != null) {
+                //noinspection ResultOfMethodCallIgnored
+                partial.delete();
+            }
+            if (isNoSpace(e)) {
+                call.reject("There is not enough free space on this device.", "NO_SPACE");
+            } else {
+                call.reject("The file could not be written.", "WRITE_FAILED");
+            }
+        }
+    }
+
+    /** Bytes free for attachment files, so a restore can stop before it starts writing. */
+    @PluginMethod
+    public void freeSpace(PluginCall call) {
+        try {
+            long usable = Math.max(0L, directory().getUsableSpace() - SPACE_MARGIN);
+            JSObject result = new JSObject();
+            result.put("bytes", usable);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Free space could not be measured.", "SPACE_FAILED");
         }
     }
 

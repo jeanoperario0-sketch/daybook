@@ -1,27 +1,16 @@
-import {
-  createId,
-  type Clock,
-  type ImageProcessor,
-  type JournalEntryId,
-  type LocalDate,
-} from '@daybook/core';
-import { createMemoryBlobStore } from '@daybook/storage';
+import { createId } from '@daybook/core';
 import { describe, expect, it } from 'vitest';
-import { createApplicationServices, type ApplicationServices } from './services';
-import { createTestSecurity } from './testing';
+import {
+  createTestDevice,
+  createTestEntry as newEntry,
+  resultValue as value,
+  testBytes as bytes,
+  testJpeg as jpeg,
+  testWebm as webm,
+} from './testing';
 
-const PIN = '482915';
 const HOUR = 3_600_000;
 
-const bytes = (...values: (number | string)[]) =>
-  new Uint8Array(
-    values.flatMap((value) =>
-      typeof value === 'string' ? [...value].map((char) => char.charCodeAt(0)) : [value],
-    ),
-  );
-
-/** A JPEG-looking file whose content names it, so tests can follow it through encryption. */
-const jpeg = (label: string) => bytes(0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, label);
 const png = (width: number, height: number) => {
   const out = new Uint8Array(40);
   out.set(bytes(0x89, 'PNG', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 'IHDR'));
@@ -29,79 +18,11 @@ const png = (width: number, height: number) => {
   new DataView(out.buffer).setUint32(20, height);
   return out;
 };
-const webm = (label: string) => bytes(0x1a, 0x45, 0xdf, 0xa3, 0x9f, label);
-
-/** Stands in for the canvas: "re-encodes" by labelling the output, and records what it saw. */
-const fakeImages = () => {
-  const seen: string[] = [];
-  const images: ImageProcessor = {
-    process: async (input, type) => {
-      seen.push(type);
-      if (new TextDecoder().decode(input).includes('undecodable')) {
-        const { ImageDecodeError } = await import('@daybook/core');
-        throw new ImageDecodeError();
-      }
-      return {
-        photo: { bytes: jpeg('processed photo'), type: 'image/jpeg', width: 2560, height: 1920 },
-        thumbnail: { bytes: jpeg('processed thumb'), type: 'image/jpeg', width: 480, height: 360 },
-      };
-    },
-  };
-  return { images, seen };
-};
 
 const plainIn = (files: Map<string, Uint8Array>, text: string) =>
   [...files.values()].some((file) => new TextDecoder('latin1').decode(file).includes(text));
 
-const device = async (clockStart = new Date(2026, 11, 21, 9, 0).getTime()) => {
-  let now = clockStart;
-  const clock: Clock = { now: () => new Date(now) };
-  const security = createTestSecurity(clock);
-  const files = createMemoryBlobStore();
-  const { images } = fakeImages();
-  const build = () =>
-    createApplicationServices({ clock, security: security.support(), media: { files, images } });
-  const services = build();
-  await services.lock.start();
-  const setup = await services.lock.setupPin(PIN);
-  if (!setup.ok) throw new Error('setup failed');
-  const restart = async (current: ApplicationServices) => {
-    await current.lock.lock();
-    const next = build();
-    await next.lock.start();
-    const result = await next.lock.unlock(PIN);
-    if (!result.ok) throw new Error('unlock failed');
-    return next;
-  };
-  return {
-    services,
-    files: files.files,
-    store: files,
-    recoveryKey: setup.recoveryKey,
-    restart,
-    advance: (ms: number) => (now += ms),
-  };
-};
-
-const newEntry = async (services: ApplicationServices, title = 'Harbour walk') => {
-  const id = createId<'journal-entry'>() as JournalEntryId;
-  const result = await services.journal.create(id, {
-    entryDate: '2026-12-21' as LocalDate,
-    title,
-    body: 'Gulls everywhere.',
-    status: 'saved',
-    isFavorite: false,
-    categoryId: null,
-    tagNames: [],
-  });
-  if (!result.ok) throw new Error('entry failed');
-  return id;
-};
-
-const value = <T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }) => {
-  if (!result.ok) throw new Error(result.error.message);
-  return result.value;
-};
+const device = () => createTestDevice();
 
 describe('MediaService photos', () => {
   it('re-encodes, encrypts and stores a photo and its thumbnail outside the database', async () => {
@@ -183,12 +104,9 @@ describe('MediaService recordings', () => {
 });
 
 describe('content keys', () => {
-  it('exist only while Daybook is unlocked, cannot be exported, and differ by purpose', async () => {
+  it('exist only while Daybook is unlocked and cannot be exported', async () => {
     const { services } = await device();
-    const attachments = services.lock.contentKey('attachments');
-    const backup = services.lock.contentKey('backup');
-    expect(attachments.extractable).toBe(false);
-    expect(attachments).not.toBe(backup);
+    expect(services.lock.contentKey('attachments').extractable).toBe(false);
     const entry = await newEntry(services);
     const note = value(await services.media.attachRecording(entry, webm('x'), 1000));
     await services.lock.lock();
@@ -270,77 +188,5 @@ describe('MediaService clean-up', () => {
     }
     const over = await services.media.attachRecording(entry, webm('41'), 1000);
     expect(!over.ok && over.error.message).toMatch(/up to 40/);
-  });
-});
-
-describe('BackupService', () => {
-  it('restores a whole diary with its attachments on another device, with the recovery key', async () => {
-    const a = await device();
-    const entry = await newEntry(a.services, 'Lighthouse');
-    const photo = value(await a.services.media.attachPhoto(entry, jpeg('lighthouse')));
-    const note = value(await a.services.media.attachRecording(entry, webm('foghorn'), 4000));
-    const backup = value(await a.services.backup.create());
-    expect(backup.fileName).toMatch(/^daybook-backup-2026-12-21\.daybook$/);
-    expect(backup.files).toBe(3);
-    expect(backup.missingFiles).toBe(0);
-    const text = new TextDecoder('latin1').decode(backup.bytes);
-    expect(text).not.toContain('Lighthouse');
-    expect(text).not.toContain('foghorn');
-    expect(text).not.toContain('processed photo');
-    expect(await a.services.backup.last()).toMatchObject({ byteSize: backup.bytes.length });
-
-    const b = await device();
-    const other = await newEntry(b.services, 'Overwritten');
-    value(await b.services.media.attachRecording(other, webm('old'), 1000));
-    const described = value(await b.services.backup.describe(backup.bytes));
-    expect(described.createdAt).toMatch(/^2026-12-21/);
-
-    const wrong = await b.services.backup.restore(backup.bytes, b.recoveryKey);
-    expect(!wrong.ok && wrong.error.message).toMatch(/does not open this backup/);
-
-    const restored = value(await b.services.backup.restore(backup.bytes, a.recoveryKey));
-    expect(restored.files).toBe(3);
-    expect(await b.services.journal.get(other)).toBeUndefined();
-    expect((await b.services.journal.get(entry))?.title).toBe('Lighthouse');
-    expect((await b.services.media.list(entry)).map((x) => x.id)).toEqual([photo.id, note.id]);
-    const played = value(await b.services.media.read(note.id));
-    expect(new TextDecoder().decode(played.bytes)).toContain('foghorn');
-    // Old files were swept; restored files are encrypted under device B's key.
-    expect(b.files.size).toBe(3);
-    expect(plainIn(b.files, 'foghorn')).toBe(false);
-
-    // Device B keeps its own PIN.
-    const next = await b.restart(b.services);
-    expect((await next.journal.get(entry))?.title).toBe('Lighthouse');
-  });
-
-  it('refuses altered, truncated or foreign files and changes nothing', async () => {
-    const a = await device();
-    const entry = await newEntry(a.services, 'Original');
-    value(await a.services.media.attachRecording(entry, webm('sound'), 1000));
-    const backup = value(await a.services.backup.create());
-
-    const b = await device();
-    const mine = await newEntry(b.services, 'Mine');
-    const attempt = async (file: Uint8Array) => {
-      const result = await b.services.backup.restore(file, a.recoveryKey);
-      return result.ok ? 'restored' : result.error.kind;
-    };
-    const altered = new Uint8Array(backup.bytes);
-    altered[altered.length - 40]! ^= 1;
-    expect(await attempt(altered)).toBe('damaged');
-    expect(await attempt(backup.bytes.slice(0, backup.bytes.length - 50))).toBe('damaged');
-    expect(await attempt(bytes('PK', 3, 4, 'not a backup'))).toBe('damaged');
-    expect(await attempt(new Uint8Array())).toBe('damaged');
-    expect((await b.services.journal.get(mine))?.title).toBe('Mine');
-  });
-
-  it('leaves missing files out of a backup and says so', async () => {
-    const a = await device();
-    const entry = await newEntry(a.services);
-    value(await a.services.media.attachRecording(entry, webm('x'), 1000));
-    await a.store.delete([...a.files.keys()][0]!);
-    const backup = value(await a.services.backup.create());
-    expect(backup).toMatchObject({ files: 0, missingFiles: 1 });
   });
 });

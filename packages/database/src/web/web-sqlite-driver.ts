@@ -25,7 +25,8 @@ export interface WebSqliteDriverOptions {
 }
 
 let sqliteModule: Promise<Sqlite3Static> | undefined;
-const defaultLoader = (): Promise<Sqlite3Static> =>
+/** Loads SQLite WASM once per page. */
+export const loadSqliteModule = (): Promise<Sqlite3Static> =>
   (sqliteModule ??= import('@sqlite.org/sqlite-wasm').then((module) => module.default()));
 
 /** Statements that cannot change the stored database, so need no re-encryption afterwards. */
@@ -40,7 +41,7 @@ const isReadOnly = (sql: string) => /^\s*(SELECT|PRAGMA|EXPLAIN)\b/i.test(sql);
  * in one IndexedDB transaction. There is no unencrypted mode and no fallback.
  */
 export const createWebSqliteDriver = (options: WebSqliteDriverOptions): DatabaseDriver => {
-  const load = options.loadSqlite ?? defaultLoader;
+  const load = options.loadSqlite ?? loadSqliteModule;
   return {
     kind: 'web-sqlite-wasm',
     exists: async () => (await options.images.read()) !== undefined,

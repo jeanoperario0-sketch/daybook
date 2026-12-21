@@ -37,6 +37,8 @@ import { invalid, ModuleService, type ServiceResult } from '../service-base';
 export interface MediaSupport {
   readonly files: BlobStore;
   readonly images: ImageProcessor;
+  /** Bytes still free for Daybook's files, or null when the platform cannot say. */
+  readonly availableSpace?: () => Promise<number | null>;
 }
 
 export interface MediaFile {
@@ -341,11 +343,48 @@ export class MediaService extends ModuleService {
     }
   }
 
-  /** Re-encrypts and writes a file under the current key: used by restore. */
-  async writeFile(fileId: string, bytes: Uint8Array): Promise<void> {
+  /** Bytes free for attachment files, or null when unknown. */
+  async availableSpace(): Promise<number | null> {
+    return (await this.#support?.availableSpace?.()) ?? null;
+  }
+
+  /**
+   * Encrypts and writes restored files under the current key. They are
+   * protected from the orphan sweep until `releaseStaged`; `onWritten` hears
+   * of each file as it lands, so a caller can remove them after a failure.
+   */
+  async stageFiles(
+    files: readonly { readonly id: string; readonly bytes: Uint8Array }[],
+    onWritten: (fileId: string) => void,
+  ): Promise<void> {
     const support = this.#support;
+    if (files.length === 0) return;
     if (!support) throw new Error('This device cannot store attachments.');
-    await support.files.put(fileId, await sealFile(this.#key(), fileId, new Uint8Array(bytes)));
+    const key = this.#key();
+    for (const file of files) {
+      this.#pending.add(file.id);
+      await support.files.put(file.id, await sealFile(key, file.id, new Uint8Array(file.bytes)));
+      onWritten(file.id);
+    }
+  }
+
+  releaseStaged(ids: readonly string[]): void {
+    for (const id of ids) this.#pending.delete(id);
+  }
+
+  /** Deletes files by id. */
+  async discardFiles(ids: readonly string[]): Promise<void> {
+    await this.#deleteFiles(ids);
+  }
+
+  /** Deletes those of the files that no attachment refers to. */
+  async discardUnreferenced(ids: readonly string[]): Promise<void> {
+    try {
+      const referenced = await this.#repository.referencedFileIds();
+      await this.#deleteFiles(ids.filter((id) => !referenced.has(id)));
+    } catch {
+      // Unknown state: leave them; the sweep after the next unlock decides.
+    }
   }
 
   /** Decrypts a stored file by id, or undefined if it is missing or damaged: used by backup. */
@@ -363,11 +402,6 @@ export class MediaService extends ModuleService {
   async sweepOrphans(): Promise<number> {
     const removed = await this.#sweepOrphans();
     return removed;
-  }
-
-  /** Signals open screens to reload, after a restore replaced the data. */
-  refresh(): void {
-    this.changed();
   }
 
   async #checkRoom(ownerId: string) {

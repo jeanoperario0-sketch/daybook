@@ -14,3 +14,4 @@ export * from './calendar/event-service';
 export * from './media/media-service';
 export * from './backup/backup-service';
 export { BACKUP_EXTENSION, BACKUP_MIME_TYPE } from './backup/backup-format';
+export type { BackupInfo, BackupProblem, BackupProblemKind } from './backup/backup-reader';

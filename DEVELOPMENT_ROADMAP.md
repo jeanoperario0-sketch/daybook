@@ -35,7 +35,7 @@ with observations, summaries and a trend; habits with four kinds of schedule, ru
 measurable and milestone goals; dashboard panels for all four. Carried over: Android instrumented
 tests on a device, reminders.
 
-## Phase 6: Media and attachments (complete, awaiting approval)
+## Phase 6: Media and attachments (complete)
 
 Photos (pick, take, validate, re-encode, thumbnails, view, remove) and voice notes (record, pause,
 resume, play, rename, delete) on journal entries; encrypted files outside SQLite with metadata in
@@ -43,7 +43,17 @@ schema 5; clean-up of removed and orphaned files; an encrypted backup file with 
 and all attachments, restored with the recovery key. Carried over: Android instrumented tests and
 a device run, reminders.
 
-## Phase 7: Dashboard and release (proposed)
+## Phase 7: Encrypted backup and restore (complete, awaiting approval)
+
+Backups encrypted independently of the database key (a random key per backup, sealed to the
+recovery key), format 2 with a readable header (format, app and schema versions) and a manifest
+with per-table counts and per-file hashes; export to a chosen location. Restore opens and checks
+the whole file, rebuilds it in a scratch database (upgrading older schemas, SQLite integrity and
+foreign key checks), shows what it would replace, and replaces the data in one transaction only
+after every check, with storage, interruption and failure handling. Restore on a fresh
+installation from the first screen. Carried over: Android instrumented tests and a device run.
+
+## Phase 8: Dashboard and release (proposed)
 
 Live dashboard summaries, export to open formats, scheduled backup reminders, Android release
 signing, store listing, PWA install prompts.

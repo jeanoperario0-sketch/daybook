@@ -1,4 +1,4 @@
-import { BACKUP_EXTENSION, BACKUP_MIME_TYPE, type FileCheck } from '@daybook/application';
+import { BACKUP_MIME_TYPE, type FileCheck } from '@daybook/application';
 import { formatBytes } from '@daybook/core';
 import {
   AlertDialog,
@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { ChooseBackup, type ChosenBackup } from '../backup/ChooseBackup';
+import { RestoreLedger } from '../backup/RestoreLedger';
 import { useServices } from '../shared/services-context';
 import { field, fieldLabel, plural } from '../shared/styles';
 import { useToast } from '../shared/toaster';
@@ -168,20 +170,22 @@ function CheckRow() {
   );
 }
 
-function BackupRow() {
+/** Makes a backup and saves it where the person chooses. Shared by the backup row and the restore preview. */
+function useSaveBackup() {
   const backup = useBackup();
   const { saveFile } = useServices().media;
-  const last = useLiveQuery([backup], () => backup.last(), []);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean; saved: boolean } | null>(
+    null,
+  );
 
-  const create = async () => {
+  const save = async () => {
     setBusy(true);
     setMessage(null);
     const result = await backup.create();
     if (!result.ok) {
       setBusy(false);
-      setMessage({ text: result.error.message, error: true });
+      setMessage({ text: result.error.message, error: true, saved: false });
       return;
     }
     const { bytes, fileName, missingFiles } = result.value;
@@ -189,7 +193,7 @@ function BackupRow() {
       const outcome = await saveFile(fileName, bytes, BACKUP_MIME_TYPE);
       setMessage(
         outcome === 'cancelled'
-          ? { text: 'The backup was not saved.', error: false }
+          ? { text: 'The backup was not saved.', error: false, saved: false }
           : {
               text: `Backup saved (${formatBytes(bytes.length)}).${
                 missingFiles > 0
@@ -197,13 +201,99 @@ function BackupRow() {
                   : ''
               }`,
               error: false,
+              saved: true,
             },
       );
     } catch {
-      setMessage({ text: 'The backup could not be saved there. Try another place.', error: true });
+      setMessage({
+        text: 'The backup could not be saved there. Try another place.',
+        error: true,
+        saved: false,
+      });
     }
     setBusy(false);
   };
+
+  return { save, busy, message };
+}
+
+function Message({ message }: { message: { text: string; error: boolean } | null }) {
+  if (!message) return null;
+  return (
+    <span
+      role={message.error ? 'alert' : 'status'}
+      className={cn('mt-2 block', message.error ? 'text-destructive' : 'text-foreground')}
+    >
+      {message.text}
+    </span>
+  );
+}
+
+/** Older installations: backups need the recovery key confirmed once. */
+function EnableBackups() {
+  const backup = useBackup();
+  const keyId = useId();
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const enable = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    const result = await backup.enable(recoveryKey);
+    setBusy(false);
+    if (result.ok) setRecoveryKey('');
+    else setProblem(result.error.message);
+  };
+
+  return (
+    <form
+      onSubmit={(event) => void enable(event)}
+      aria-label="Turn on backups"
+      className="mt-4 grid gap-3 rounded-lg bg-muted p-4"
+    >
+      <p className="text-foreground">
+        Backups open with your recovery key alone, on any device. Type it once to turn them on.
+      </p>
+      <div>
+        <label htmlFor={keyId} className={fieldLabel}>
+          Recovery key
+        </label>
+        <input
+          id={keyId}
+          value={recoveryKey}
+          onChange={(event) => {
+            setRecoveryKey(event.target.value);
+            setProblem(null);
+          }}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+          aria-invalid={problem ? true : undefined}
+          className={cn(field, 'w-full font-mono tracking-wider uppercase')}
+        />
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+      <div>
+        <Button type="submit" disabled={busy || !recoveryKey.trim()}>
+          {busy ? 'Checking…' : 'Turn on backups'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function BackupRow() {
+  const backup = useBackup();
+  const last = useLiveQuery([backup], () => backup.last(), []);
+  const ready = useLiveQuery([backup], () => backup.ready(), []);
+  const { save, busy, message } = useSaveBackup();
 
   return (
     <Row
@@ -218,20 +308,16 @@ function BackupRow() {
               ? `Last backup ${dateTime.format(new Date(last.data.createdAt))}`
               : 'No backup yet'}
           </span>
-          {message && (
-            <span
-              role={message.error ? 'alert' : 'status'}
-              className={cn('mt-2 block', message.error ? 'text-destructive' : 'text-foreground')}
-            >
-              {message.text}
-            </span>
-          )}
+          {ready.data === false && <EnableBackups />}
+          <Message message={message} />
         </>
       }
     >
-      <Button variant="outline" onClick={() => void create()} disabled={busy}>
-        {busy ? 'Making backup…' : 'Create backup'}
-      </Button>
+      {ready.data !== false && (
+        <Button variant="outline" onClick={() => void save()} disabled={busy || !ready.data}>
+          {busy ? 'Making backup…' : 'Create backup'}
+        </Button>
+      )}
     </Row>
   );
 }
@@ -240,44 +326,36 @@ function RestoreRow() {
   const backup = useBackup();
   const navigate = useNavigate();
   const toast = useToast();
-  const fileId = useId();
-  const keyId = useId();
   const [open, setOpen] = useState(false);
-  const [file, setFile] = useState<{ bytes: Uint8Array; createdAt: string } | null>(null);
-  const [recoveryKey, setRecoveryKey] = useState('');
+  const [chosen, setChosen] = useState<ChosenBackup | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const saveFirst = useSaveBackup();
 
-  const choose = async (input: HTMLInputElement) => {
-    const chosen = input.files?.[0];
-    input.value = '';
-    setFile(null);
+  const close = () => {
+    backup.discardRestore();
+    setOpen(false);
+    setChosen(null);
     setProblem(null);
-    if (!chosen) return;
-    const bytes = new Uint8Array(await chosen.arrayBuffer());
-    const described = await backup.describe(bytes);
-    if (!described.ok) return setProblem(described.error.message);
-    setFile({ bytes, createdAt: described.value.createdAt });
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (file && recoveryKey.trim()) setConfirming(true);
   };
 
   const restore = async () => {
-    if (!file) return;
+    if (!chosen) return;
     setRestoring(true);
-    const result = await backup.restore(file.bytes, recoveryKey);
+    setProblem(null);
+    const result = await backup.applyRestore(chosen.preview.id).catch(() => null);
     setRestoring(false);
-    if (!result.ok) {
-      setProblem(result.error.message);
+    if (!result?.ok) {
+      setProblem(
+        result?.error.message ??
+          'The backup could not be restored. Nothing in this Daybook was changed.',
+      );
+      if (result?.error.kind === 'expired') setChosen(null);
       return;
     }
-    setRecoveryKey('');
-    setFile(null);
     setOpen(false);
+    setChosen(null);
     toast({ message: 'Backup restored' });
     void navigate('/');
   };
@@ -290,46 +368,28 @@ function RestoreRow() {
         <>
           Replaces everything in this Daybook with the backup. Your PIN and security settings on
           this device stay as they are.
-          {open && (
-            <form
-              onSubmit={submit}
-              aria-label="Restore from a backup"
+          {open && !chosen && (
+            <div className="mt-4">
+              <ChooseBackup onChecked={setChosen} onCancel={close} />
+              {problem && (
+                <p role="alert" className="mt-2 text-sm text-destructive">
+                  {problem}
+                </p>
+              )}
+            </div>
+          )}
+          {open && chosen && (
+            <section
+              aria-label="Backup to restore"
               className="mt-4 grid gap-4 rounded-lg bg-muted p-4"
             >
-              <div>
-                <label htmlFor={fileId} className={fieldLabel}>
-                  Backup file
-                </label>
-                <input
-                  id={fileId}
-                  type="file"
-                  accept={`${BACKUP_EXTENSION},application/octet-stream`}
-                  onChange={(event) => void choose(event.currentTarget)}
-                  className="block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border file:bg-card file:px-3 file:py-2 file:text-sm file:font-bold"
-                />
-                {file && (
-                  <p className="mt-2 font-mono text-xs text-foreground">
-                    Backup made {dateTime.format(new Date(file.createdAt))}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label htmlFor={keyId} className={fieldLabel}>
-                  Recovery key
-                </label>
-                <input
-                  id={keyId}
-                  value={recoveryKey}
-                  onChange={(event) => setRecoveryKey(event.target.value)}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X"
-                  className={cn(field, 'w-full font-mono tracking-wider')}
-                />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  The key that was current when the backup was made.
+              <RestoreLedger preview={chosen.preview} />
+              <div className="border-t pt-4">
+                <p className="text-foreground">
+                  Restoring replaces what is here now. Save a backup of this Daybook first if you
+                  may want it back.
                 </p>
+                <Message message={saveFirst.message} />
               </div>
               {problem && (
                 <p role="alert" className="text-sm text-destructive">
@@ -337,23 +397,25 @@ function RestoreRow() {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={!file || !recoveryKey.trim() || restoring}>
-                  {restoring ? 'Restoring…' : 'Restore backup'}
+                <Button
+                  variant={saveFirst.message?.saved ? 'outline' : 'default'}
+                  onClick={() => void saveFirst.save()}
+                  disabled={saveFirst.busy || restoring}
+                >
+                  {saveFirst.busy ? 'Making backup…' : 'Back up this Daybook first'}
                 </Button>
                 <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setOpen(false);
-                    setProblem(null);
-                    setFile(null);
-                    setRecoveryKey('');
-                  }}
+                  variant={saveFirst.message?.saved ? 'default' : 'outline'}
+                  onClick={() => setConfirming(true)}
+                  disabled={saveFirst.busy || restoring}
                 >
+                  {restoring ? 'Restoring…' : 'Replace with the backup'}
+                </Button>
+                <Button variant="ghost" onClick={close} disabled={restoring}>
                   Cancel
                 </Button>
               </div>
-            </form>
+            </section>
           )}
         </>
       }
@@ -368,8 +430,9 @@ function RestoreRow() {
           <AlertDialogTitle>Replace everything in this Daybook?</AlertDialogTitle>
           <AlertDialogDescription>
             Entries, lists, moods, habits, goals, events, photos and voice notes here are replaced
-            by the backup from {file ? dateTime.format(new Date(file.createdAt)) : 'this file'}.
-            This cannot be undone, so make a backup of this Daybook first if you may need it.
+            by the backup from{' '}
+            {chosen ? dateTime.format(new Date(chosen.preview.info.createdAt)) : 'this file'}. This
+            cannot be undone.
           </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep this Daybook</AlertDialogCancel>

@@ -75,6 +75,11 @@ export class JournalService {
     return () => this.#listeners.delete(listener);
   };
 
+  /** Tells open screens to reload, as after a restore replaced the data underneath them. */
+  refresh(): void {
+    this.#changed();
+  }
+
   #changed() {
     this.#revision += 1;
     for (const listener of this.#listeners) listener();

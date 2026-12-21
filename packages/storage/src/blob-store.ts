@@ -23,6 +23,17 @@ export class InvalidFileIdError extends Error {
   }
 }
 
+/** The device has no room for the file. Nothing of it is kept. */
+export class StorageFullError extends Error {
+  constructor() {
+    super('There is not enough free space on this device.');
+    this.name = 'StorageFullError';
+  }
+}
+
+const isQuotaError = (error: unknown) =>
+  error instanceof Error && error.name === 'QuotaExceededError';
+
 export const requireFileId = (id: string): string => {
   if (!isEntityId(id)) throw new InvalidFileIdError();
   return id.toLowerCase();
@@ -31,7 +42,13 @@ export const requireFileId = (id: string): string => {
 /** Files in an IndexedDB object store (web and PWA). */
 export const createIdbBlobStore = (store: IdbStore): BlobStore => ({
   kind: 'indexeddb',
-  put: (id, bytes) => store.put(requireFileId(id), bytes),
+  put: async (id, bytes) => {
+    try {
+      await store.put(requireFileId(id), bytes);
+    } catch (error) {
+      throw isQuotaError(error) ? new StorageFullError() : error;
+    }
+  },
   get: async (id) => {
     const value = await store.get<Uint8Array>(requireFileId(id));
     return value instanceof Uint8Array ? value : undefined;

@@ -40,11 +40,14 @@ const checksum = async (bytes: Uint8Array): Promise<string> => {
 
 const group = (value: string): string => value.match(new RegExp(`.{1,${GROUP}}`, 'g'))!.join('-');
 
+/** The display form of recovery key bytes, with its checksum. */
+export const displayRecoveryKey = async (bytes: Bytes): Promise<string> =>
+  group(encodeBits(bytes, DATA_CHARS) + (await checksum(bytes)));
+
 /** Generates new recovery key bytes and their display form. */
 export const generateRecoveryKey = async (): Promise<{ bytes: Bytes; display: string }> => {
   const bytes = randomBytes(RECOVERY_KEY_BYTES);
-  const display = group(encodeBits(bytes, DATA_CHARS) + (await checksum(bytes)));
-  return { bytes, display };
+  return { bytes, display: await displayRecoveryKey(bytes) };
 };
 
 export type RecoveryKeyParseError = 'format' | 'checksum';

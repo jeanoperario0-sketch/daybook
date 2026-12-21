@@ -9,7 +9,9 @@ import {
   createMoodRepository,
   createTodoRepository,
 } from '@daybook/database';
+import { openScratchDatabase } from '@daybook/database/web';
 import { BackupService } from './backup/backup-service';
+import type { ScratchDatabaseFactory } from './backup/backup-staging';
 import { EventService } from './calendar/event-service';
 import { MediaService, type MediaSupport } from './media/media-service';
 import { GoalService } from './goals/goal-service';
@@ -26,6 +28,10 @@ export interface ApplicationDependencies {
   readonly security: LockServiceSupport;
   /** File storage and image processing for attachments; null where the platform has none. */
   readonly media?: MediaSupport | null;
+  /** Written into backups. */
+  readonly appVersion?: string;
+  /** An empty in-memory database where restores are rebuilt and checked. Defaults to SQLite WASM. */
+  readonly openScratchDatabase?: ScratchDatabaseFactory;
 }
 
 export interface ApplicationServices {
@@ -84,7 +90,16 @@ export const createApplicationServices = (
     () => lock.contentKey('attachments'),
     clock,
   );
-  const backup = new BackupService(lock, media, clock);
+  const backup = new BackupService(lock, media, clock, {
+    appVersion: dependencies.appVersion ?? '0.0.0',
+    openScratch: dependencies.openScratchDatabase ?? (() => openScratchDatabase()),
+    // After a restore every screen reloads from the replaced data.
+    onRestored: () => {
+      for (const service of [journal, todos, groceries, moods, habits, goals, events, media]) {
+        service.refresh();
+      }
+    },
+  });
   // Records deleted in an earlier session are removed for good once Daybook opens again.
   lock.addAfterUnlock(() => journal.purgeRemoved());
   lock.addAfterUnlock(() => todos.purgeRemoved());

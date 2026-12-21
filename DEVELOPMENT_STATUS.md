@@ -1,81 +1,70 @@
 # Daybook development status
 
-**Current phase:** Phase 6 (Media and attachment management): complete, awaiting approval
+**Current phase:** Phase 7 (Encrypted backup and restore): complete, awaiting approval
 **Last updated:** 2026-12-21
-**Branch:** `feature/phase-6-media` (from `feature/phase-5-tracking`, not merged)
+**Branch:** `feature/phase-7-backup` (from `feature/phase-6-media`, not merged)
 
 Security design, platform limitations and unresolved risks: [SECURITY.md](SECURITY.md).
-Phases 3, 4 and 5 were approved on 2026-12-21; their acceptance evidence is in the Git history of
+Phases 3 to 6 were approved on 2026-12-21; their acceptance evidence is in the Git history of
 this file.
 
-## Phase 6 acceptance criteria
+## Phase 7 acceptance criteria
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| Photos can be attached and viewed offline | Pass | `e2e/media.spec.ts` goes offline once the service worker controls the page, attaches a real PNG drawn by the browser (and has a fake one refused), checks that the thumbnail decoded, opens the photo full screen at its real size, removes it and undoes. UI tests cover adding several photos at once, refusals per file, the viewer, and a new entry that is discarded. |
-| Voice recording works on supported platforms | Pass (web); built, not run (Android) | The e2e test records from Chromium's fake microphone with pause and resume, saves, renames and plays the note. UI tests cover recording, a refused microphone, a browser that cannot record, and a recording that is saved when Daybook locks. Android uses the same `MediaRecorder` code in the WebView; the manifest asks for the microphone, and the APK builds, but it has not been run on a device. |
-| Files survive application restarts | Pass | The e2e test reloads the page, unlocks and finds the photo and voice note (still offline). Service tests build a fresh set of services over the same file store, unlock, and read each file back. |
-| Deleted files are cleaned up safely | Pass | Removing an attachment is soft, with Undo. After the next unlock its row and files are deleted; the e2e test counts the encrypted files in IndexedDB before and after. Service tests cover restored attachments that are kept, attachments of deleted entries, of entries never saved and of discarded entries, and an orphan file swept by "Check files". Files written while a row is not yet saved are never swept. |
-| Database metadata stays consistent | Pass | Files are written before the row and deleted again if the row cannot be saved (service test). The schema keeps `file_id` and `thumbnail_id` unique UUIDs, the type on a short list, sizes positive and the hash 64 hex characters; the migration test upgrades a version 4 database, keeping a well-formed attachment and dropping a PDF, an HTML type and a path-like file id. Missing or damaged files are reported, not hidden; the row stays until the person removes it. Restore checks `foreign_key_check` before it commits. |
+| A backup is restorable without the original installation or an online server | Pass (web); built, not run (Android) | `e2e/media.spec.ts` downloads a backup, opens a new browser profile with nothing in it, chooses "Restore from a backup" on the first screen, refuses a wrong key, restores with the right one, sets a new PIN and finds the entry and its photo. Service tests do the same between two separate in-memory devices, on both the web driver and the Android bridge driver (SQLCipher plugin protocol over SQLite). The file carries everything needed except the recovery key; no network is used. |
 
 ### Requirements checklist
 
-- **Photos:** Add photos (several at once) from a file picker; Take photo with the Android camera,
-  a live camera inside the page in browsers, or the browser's capture input where there is no
-  camera access; prints in a grid; full-screen viewer with previous, next, arrow keys and Remove;
-  remove with Undo. Types are checked from the file's first bytes (JPEG, PNG, WebP, GIF, AVIF,
-  HEIC); SVG, HTML and anything else is refused whatever its name or stated type. Input up to
-  40 MB and 80 megapixels (read from the header before decoding). Photos are re-encoded through a
-  canvas to at most 2560 px on the long edge (JPEG at 0.85; PNG and GIF stay PNG), which also
-  removes EXIF and location data, and a 480 px JPEG thumbnail is made.
-- **Voice notes:** record, pause and resume (where `MediaRecorder.pause` exists), stop and save,
-  discard; running time; stops by itself at 60 minutes; saved when Daybook locks mid-recording;
-  play and pause, position slider, duration, rename inline, delete with Undo. WebM, Ogg and MP4
-  audio are kept; anything else is refused. Up to 80 MB.
-- **Storage:** each file is encrypted with AES-256-GCM under a key derived from the data key and
-  stored under a random UUID: IndexedDB on the web, Daybook's private `files/attachments` folder
-  on Android (written to a temporary name, then renamed). SQLite (schema 5) holds name, type,
-  size, dimensions, duration, hash, owner and the file ids. Screens never see file ids or paths;
-  they get decrypted bytes and make a `blob:` URL that is revoked when they close. Up to 40
-  attachments per entry.
-- **Clean-up:** removed attachments, attachments of deleted or never-saved entries, and files no
-  row refers to are deleted after the next unlock; "Check files" in Settings opens every file,
-  lists missing or damaged ones with a link to their entry, and clears unused files.
-- **Backup and restore:** Settings, Backup: one encrypted `.daybook` file with every module's data
-  and all attachments, saved through a download (web) or the system "save as" screen (Android).
-  It opens only with the recovery key. Restore replaces everything after a confirmation, keeps
-  this device's PIN and security settings, and changes nothing unless the whole file checks out.
-- **Settings, Storage:** totals, where files are kept, space used and available, and a button to
-  ask the browser to keep Daybook's storage (asked automatically on the first attachment).
+| Requirement | Where | Tests |
+| --- | --- | --- |
+| Full database backup | Every table except security settings and backup history, one record per table | `backup.test.ts` full cycles |
+| Attachment backup | Every file, plaintext inside the encrypted record, with size and SHA-256 in the manifest | full cycles; "keeps attachments whose files were already missing" |
+| Backup manifest | Times, app and schema versions, rows per table, files, files already missing | reader checks counts, sizes, hashes; manifest must match header |
+| Format, app and schema version metadata | Readable header: format 2, `app.version` from `package.json`, schema version | `describe()` test; newer format and newer schema refused |
+| Integrity checks | AES-GCM per record bound to header digest, position and type; end record; SQLite `integrity_check` and `foreign_key_check` in the scratch database | corrupt, cut-off, cut at a record boundary, edited header |
+| Encrypted archive | Random content key per backup, sealed to the recovery key's ECDH recipient; independent of the database key | "uses a new key for every backup, unrelated to the database key" |
+| Export to a chosen location | "Save as" dialog where the browser has one, otherwise a download; Android "Save to" screen | e2e (both paths) |
+| Recovery-key restore; no plaintext export | The only way to open a backup; nothing readable in the file but times, versions and key material | plaintext search over the file in service, UI and e2e tests |
+| Import, validate structure, compatibility, credentials | `readBackup`: structure, versions, key, every record | wrong key, mistyped key, not a backup, newer format and schema |
+| Restore into temporary storage, then integrity checks | Scratch in-memory SQLite at the backup's schema, migrated up, checked | `scratch-database.test.ts`; schema 4 backup upgraded |
+| Restore attachments | Written under new ids, re-encrypted with this device's key, before the data is replaced | full cycles check file content and that old files are gone |
+| Replace active data only after validation | One transaction after all checks; old files removed after commit | every failure test checks the old data and files are unchanged |
+| Corrupt backup, wrong key, incompatible version | Specific messages for each | as above |
+| Insufficient storage | Free space checked first (`navigator.storage.estimate`, Android `freeSpace`); a full device while writing (`QuotaExceededError`, Android `NO_SPACE`) removes the new files | "stops before writing", "removes the files it wrote when storage fills up half-way", Android store mapping test |
+| Missing attachments | Listed in the manifest and restored as missing; a file missing from the backup without being listed fails the restore | missing-files test |
+| Interrupted restore | New files are unreferenced until the transaction commits; the next unlock sweeps them | "recovers from a restore interrupted after its files were written"; "rolls back when replacing the data fails part-way" |
+| Existing database conflicts | Preview of backup vs current counts and records changed since the backup; "Back up this Daybook first" before "Replace" | UI test and e2e |
+| Never destroy a working database | All of the above; the PIN, vault and security settings are never part of a restore | every failure test |
 
-### Browser and platform restrictions
+### Test matrix
 
-These are real differences, not bugs to be fixed later.
+| Cycle | Web / PWA | Android |
+| --- | --- | --- |
+| Fresh installation | e2e (Chromium desktop and Pixel 7 profile), UI test, service test | Service test on the Android bridge driver; APK built, not run |
+| Existing installation | e2e (both profiles), UI test, service test | Service test on the Android bridge driver; APK built, not run |
+| Format 1 backup (Phase 6) | Service test | Same code |
+| Older schema (4) | Service test | Same code |
 
-| Feature | Chromium (desktop, Android) | Firefox | Safari / iOS | Android app |
-| --- | --- | --- | --- | --- |
-| Add photos | Yes | Yes | Yes (web only) | Yes, system photo picker |
-| Take photo | Live camera in the page | Live camera in the page | Live camera in the page | System camera |
-| HEIC and AVIF photos | Decoded only if the browser can (Chromium: AVIF yes, HEIC no) | AVIF yes, HEIC no | Both | As the WebView (AVIF yes; HEIC on newer Android) |
-| Record voice notes | WebM/Opus | Ogg/Opus | MP4/AAC | WebM/Opus in the WebView |
-| Pause while recording | Yes | Yes | Yes | Yes |
-| Play a note recorded elsewhere | WebM, Ogg, MP4 | WebM, Ogg, MP4 | MP4; WebM on recent versions | WebM, Ogg, MP4 |
-| Storage kept on low space | Only after `persist()` is granted | Asks the person | Can be evicted after 7 days without use unless installed | App storage, kept until uninstall |
+No device or emulator is available, so nothing has run inside the Android app. The Java changes
+(`freeSpace`, the `NO_SPACE` error, removing partial files after a failed write) compile; their
+JavaScript side is unit tested with a fake plugin.
 
-- **iOS:** there is no iOS app, and the web app is not tested on iOS. Attachments need IndexedDB
-  and the encrypted database, so they appear only where the database works.
-- **Seeking in WebM recordings:** Chromium writes WebM without a duration. Daybook shows the
-  duration it measured while recording, but the position slider may not jump precisely in
-  some browsers until the note has played once.
-- **Photos a browser cannot decode** are refused with "could not be opened", not stored unreadable.
-- **Desktop "Take photo"** uses the webcam. Where no camera access is offered, the browser's file
-  input with `capture` is used, which on desktop opens a file picker.
-- **Android camera copies:** the camera plugin writes a temporary copy, which Daybook deletes
-  straight after reading it (`DaybookFiles.discardCaptures`). Photos chosen from the gallery stay
-  in the gallery: they are the person's own files.
-- **Backups** are built and restored in memory, so a very large collection of attachments needs
-  that much free memory. A backup can be restored only by the same version of Daybook's schema,
-  and only with the recovery key that was current when it was made.
+### Interface
+
+- **First screen:** "Restore from a backup" under the PIN pad. Choose the file and type the
+  recovery key; the backup is checked in full and shown as a ledger (what it holds per part of the
+  diary); then choose a PIN and Daybook restores it. The recovery key stays the same and counts as
+  confirmed. If restoring fails after the PIN is set, the person can try again or open the empty
+  Daybook and restore later from Settings.
+- **Settings, Backup:** Create backup saves to a chosen place. Installations from before this
+  version are asked for the recovery key once to turn backups on.
+- **Settings, Restore:** choose file and key, see the ledger with "In backup" and "Here now"
+  columns and notes (records changed since the backup, files that were already missing, an older
+  version being updated), "Back up this Daybook first", then "Replace with the backup" with a
+  confirmation.
+- The file field accepts any file: Android's chooser can hide files of unknown type, and the
+  content is checked anyway.
 
 ## Security test coverage (Phase 2, unchanged)
 
@@ -123,44 +112,41 @@ These are real differences, not bugs to be fixed later.
 | `pnpm typecheck` | No errors |
 | `pnpm lint` | 0 errors, 0 warnings |
 | `pnpm format:check` | All files formatted |
-| `pnpm test` | 34 files, 356 tests passed |
-| `pnpm build` | Succeeded; 82 precached entries |
-| `pnpm test:e2e` | 38 passed (19 tests × Desktop Chrome and Pixel 7) |
+| `pnpm test` | 38 files, 378 tests passed |
+| `pnpm build` | Succeeded; 80 precached entries |
+| `pnpm test:e2e` | 40 passed (20 tests × Desktop Chrome and Pixel 7) on two of three runs; one run had one failure that did not repeat (its name was not captured) |
 | `cap sync android`, `./gradlew assembleDebug assembleDebugAndroidTest` | BUILD SUCCESSFUL |
 | `./gradlew connectedDebugAndroidTest` | Not run: no device or emulator |
 
-One full `pnpm test` run on a busy machine timed out in four whole-app UI tests; the rerun passed
-all 356. The web app's test timeout is now 15 seconds and Testing Library waits up to 3 seconds.
-
-Screens were reviewed in a browser (light and dark, 1280 px and 412 px), with real photos and a
-recording from the browser's microphone. The review found two problems, both fixed: a tall photo
-ran past the bottom of the full-screen viewer, and storage sizes over 1 GB were shown in MB.
+Screens were reviewed in a browser at 1280 px and 412 px: the restore preview in Settings and the
+first-screen restore (choose, wrong key, review). The review found two problems, both fixed: a
+recovery key overflowed its field on a phone, and after choosing a file the field said "No file
+chosen" with nothing else naming the file.
 
 ## Outstanding issues
 
-1. **Run the Android instrumented tests** on a device or emulator. Nothing on Android has been run
-   yet, including the new `DaybookFiles` plugin (file writes, the "save as" screen for backups,
-   discarding camera copies) and recording in the WebView. The plugin has no instrumented test of
-   its own.
-2. **Android end-to-end** (setup, lock, every module, attachments) has not been exercised in the
-   APK.
+1. **Run the Android instrumented tests** on a device or emulator. Nothing has run inside the
+   Android app, including the `DaybookFiles` plugin (file writes, free space, "save as") and
+   backup and restore in the APK. The plugin has no instrumented test of its own.
+2. **Backups are built and restored in memory.** A very large collection of attachments needs that
+   much free memory, on top of the storage check.
 3. **Backups are not scheduled.** A backup is made only when the person asks; Settings shows the
    date of the last one.
-4. **Restore across schema versions** is refused. When the schema changes, restore will need to
-   migrate an older backup's tables.
-5. **Attachments on other records** (tasks, goals) are not offered; the schema allows only journal
-   entries as owners.
-6. **Reminders** for tasks, habits, events and milestones are not implemented.
-7. **Repeating events** are not supported.
-8. **Large databases on the web:** every write rewrites the encrypted database image (SECURITY.md
-   limitation 2). Attachments live outside it, so they do not add to that cost.
-9. **Unresolved security risks** in [SECURITY.md](SECURITY.md#unresolved-risks).
-10. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale.
-11. **Related changes outside the brief:** the "Coming later" note in Settings was replaced by the
-    Storage and Backup sections; `formatBytes` gained GB; UI tests replace jsdom's object URLs with
-    placeholders.
+4. **A fresh-install restore is not resumable** if Daybook is closed after the PIN is set (see
+   SECURITY.md risk 9); the person restores again from Settings.
+5. **Deletions are not counted** in "records changed since the backup": deleted rows leave no time
+   stamp. The ledger's "Here now" column shows the difference.
+6. **Attachments on other records** (tasks, goals), **reminders** and **repeating events** are not
+   implemented.
+7. **Large databases on the web:** every write rewrites the encrypted database image (SECURITY.md
+   limitation 2).
+8. **Unresolved security risks** in [SECURITY.md](SECURITY.md#unresolved-risks).
+9. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale.
+10. **Related changes outside the brief:** `ModuleService` and `JournalService` gained `refresh()`;
+    shared service-test helpers moved to `application/src/testing.ts`; `setupPin` accepts an
+    existing recovery key; the unused `countRows` helper was not kept.
 
 ## Next step
 
-Phase 7 starts only after explicit approval. Proposed scope is in
+Phase 8 starts only after explicit approval. Proposed scope is in
 [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).

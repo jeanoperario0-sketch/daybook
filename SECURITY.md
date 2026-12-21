@@ -53,13 +53,41 @@ All AES-GCM operations use a fresh 96-bit random IV and bind the ciphertext to i
 associated data (`daybook/dek-wrap/pin/v1`, `daybook/dek-wrap/recovery/v1`,
 `daybook/device-seal/v1`, `daybook/db-image/v1`), so a ciphertext cannot be moved to another slot.
 
-### Content keys (attachments and backups)
+### Attachment key
 
-While Daybook is unlocked, two further keys are derived from the data key with HKDF-SHA256 (zero
-salt, info `daybook/attachments/v1` and `daybook/backup/v1`). Both are non-extractable AES-256-GCM
-Web Crypto keys, derived before the data key is handed to the database and destroyed, held only by
-`AppLockService`, and dropped when Daybook locks. A key used for files therefore never equals the
-database key, and nothing can export it.
+While Daybook is unlocked, a further key is derived from the data key with HKDF-SHA256 (zero salt,
+info `daybook/attachments/v1`). It is a non-extractable AES-256-GCM Web Crypto key, derived before
+the data key is handed to the database and destroyed, held only by `AppLockService`, and dropped
+when Daybook locks. A key used for files therefore never equals the database key, and nothing can
+export it. (Format 1 backups used a second key derived the same way, info `daybook/backup/v1`;
+it is now derived only to read such a backup.)
+
+### Backup keys
+
+Backups are encrypted independently of the database key:
+
+```
+ recovery key ── HKDF(salt, daybook/backup-recipient-kek/v1) ──▶ wraps ──▶ recipient private key
+                                                                          (ECDH P-256, in the vault)
+ each backup:  random 256-bit content key ── encrypts ──▶ every record of that backup
+               ephemeral ECDH key + recipient public key ─▶ HKDF(salt, daybook/backup-content-key/v1)
+                                                         ─▶ AES-256-GCM key ── wraps ──▶ content key
+```
+
+- The vault holds a backup recipient: an ECDH P-256 key pair made from fresh randomness when the
+  recovery key is created. Its public key is stored in clear; its private key is stored only
+  wrapped by a key derived from the recovery key (AES-256-GCM, associated data
+  `daybook/backup-recipient/v1/<public key>`).
+- Making a backup needs only the public key: a random content key is made for that backup alone and
+  sealed to the recipient with an ephemeral key (associated data binds both public keys). The
+  backup contains neither the data key nor anything wrapped by the PIN.
+- Opening a backup needs only the recovery key and the file. The file carries its recipient, so a
+  fresh installation, another device or another browser can open it without the original
+  installation or any server.
+- A new recovery key gets a new recipient. Old backups keep needing the key that was current when
+  they were made; this is shown next to the key field.
+- Installations set up before this version have no recipient. Settings asks once for the recovery
+  key (`enableBackups`, throttled like other recovery-key attempts) and creates one.
 
 ### Argon2id settings
 
@@ -184,31 +212,62 @@ Photos and voice notes are stored outside SQLite, one encrypted file each.
 
 ## Backups
 
-A backup is one `.daybook` file:
+A backup is one `.daybook` file (format version 2):
 
 ```
 "DAYBOOK-BACKUP\n" | header length (u32) | header JSON | records…
-header:  format, version 1, createdAt, recovery envelope (the data key wrapped by the recovery key)
-record:  type (u8) | length (u32) | IV | AES-256-GCM ciphertext under the backup key
-         associated data: daybook/backup/v1/<SHA-256 of the header>/<record index>/<type>
-records: 1 manifest (schema version and every table except security settings and backup
-         history), then one per file (id and plaintext bytes), then an end record with the count
+header:  format, version 2, createdAt, app name and version, schema version,
+         backup recipient (public key, salt, wrapped private key), sealed content key
+record:  type (u8) | length (u32) | IV | AES-256-GCM ciphertext under the content key
+         associated data: daybook/backup/v2/<SHA-256 of the header>/<record index>/<type>
+records: 1 manifest   created time, app and schema versions, rows per table,
+                      every file's id, size and SHA-256, files already missing on the device
+         4 table      one per table (every table except security settings and backup history)
+         2 file       one per file: id and plaintext bytes
+         3 end        the number of records before it
 ```
 
-- The backup key is derived from the data key, so opening a backup needs the recovery key that was
-  current when it was made: the person types it, it unwraps the data key from the header, and the
-  backup key is derived from that. A PIN alone cannot open a backup, and the file carries nothing
-  readable except the creation time.
+- The header holds no personal data: times, versions and key material that only the recovery key
+  can use.
 - The associated data binds each record to this header, its position and its type, so records
-  cannot be reordered, dropped, swapped between backups or have their header altered; a missing
-  end record means the file was cut short.
-- Restore decrypts and checks the whole file before changing anything: same schema version, only
-  known tables and columns, every file referenced by an attachment row and of the type that row
-  says. Files are re-encrypted under this device's attachments key, then one transaction replaces
-  the data, with foreign keys checked before it commits. The PIN, vault and security settings on
-  this device are not touched.
-- Backups are written only where the person chooses (a download, or Android's "save as" screen).
-  Daybook never sends them anywhere.
+  cannot be reordered, dropped, swapped between backups or have their header altered. A missing
+  end record means the file was cut short. The manifest must repeat the header's time and versions.
+- Format 1 backups (the previous release: the data key wrapped by the recovery key in the header,
+  one manifest record with every table) are still read.
+
+### Restore
+
+Nothing on the device changes until every check has passed:
+
+1. **Read** the header: wrong magic is "not a backup"; a format or schema version newer than this
+   app is refused with a message to update Daybook.
+2. **Open** the content key with the recovery key: a mistyped key and a wrong key get different
+   messages. Decrypt every record and check it against the manifest: row counts, file sizes and
+   SHA-256 hashes, no extra or missing records or files.
+3. **Rebuild** in a scratch SQLite database in memory: create the schema the backup was made
+   with, load its rows (only known tables and columns), run any newer migrations (so backups from
+   older versions are upgraded), then `PRAGMA integrity_check` and `foreign_key_check`. Every
+   attachment row must have its file, of the type the row states, unless the manifest lists the
+   file as missing at backup time (it is then restored as a missing attachment). Every file gets a
+   new random id, so a restored file can never overwrite a file in use.
+4. **Show** what the backup holds next to what is here now, and how many records here changed
+   after the backup, with "Back up this Daybook first" before "Replace".
+5. **Apply** (unlocked only): check free space first (files plus about twice the rows' size plus
+   5 MiB); write the files, re-encrypted under this device's attachment key and protected from the
+   orphan sweep; then replace all data in one transaction. If writing files fails (a full device
+   is reported as such), the new files are deleted. If the transaction fails, it rolls back and the
+   new files are deleted unless the database refers to them. Only after commit are the old files
+   removed. An interrupted restore leaves only unreferenced files, which the next unlock removes.
+6. The PIN, vault and security settings on this device are never part of a restore. A checked
+   backup is held in memory only until it is applied or discarded, and is dropped when Daybook
+   locks.
+
+On a fresh installation the person chooses "Restore from a backup" on the first screen: the
+backup is opened and checked with the recovery key before any PIN exists, then a PIN is chosen and
+the vault is created with that same recovery key (`setupPin(pin, { recoveryKey })`), which counts
+as confirmed. Backups are written only where the person chooses (a "Save as" dialog where the
+browser offers one, otherwise a download; Android's "Save to" screen). Daybook never sends them
+anywhere.
 
 ## Locking
 
@@ -281,3 +340,7 @@ records: 1 manifest (schema version and every table except security settings and
 7. **No independent review.** This design has not had an external security review.
 8. **Backups depend on the recovery key.** Anyone with a backup file and the recovery key that was
    current when it was made can read it. Creating a new recovery key does not change old backups.
+   Losing the recovery key makes every backup unreadable, by design.
+9. **Restore is not resumable.** If Daybook is closed after a new installation's PIN is set but
+   before the restore finishes, the person unlocks an empty Daybook and restores again from
+   Settings. Nothing is lost, since the backup file is unchanged.

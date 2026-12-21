@@ -34,6 +34,7 @@ export function SecurityGate({ children }: { children: ReactNode }) {
           setSetupKey(key);
           setSettingUp(false);
         }}
+        onRestored={() => setSettingUp(false)}
         onFailed={() => setSettingUp(false)}
       />
     );

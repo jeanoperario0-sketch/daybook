@@ -13,3 +13,4 @@ export * from './key-vault';
 /** Whether the app is locked. */
 export type LockState = 'locked' | 'unlocked' | 'not-configured';
 export * from './file-cipher';
+export * from './backup-keys';

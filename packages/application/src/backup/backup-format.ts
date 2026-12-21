@@ -1,7 +1,9 @@
-import type { RecoveryEnvelope } from '@daybook/security';
+import type { BackupRecipient, RecoveryEnvelope, SealedContentKey } from '@daybook/security';
 import {
   DecryptionError,
   fromBase64,
+  isBackupRecipient,
+  isSealedContentKey,
   randomBytes,
   sha256Hex,
   toBase64,
@@ -9,41 +11,62 @@ import {
 } from '@daybook/security';
 
 /**
- * The backup file.
+ * The backup file (format version 2).
  *
  * ```
  * "DAYBOOK-BACKUP\n"                          15 bytes
  * header length                               4 bytes, big-endian
- * header (JSON)                               format, version, createdAt, recovery envelope
- * records, each: [type: 1 byte][length: 4 bytes][nonce: 12 bytes][AES-GCM ciphertext]
- *   1 manifest  JSON: schema version, every backed-up table
+ * header (JSON, readable)                     format, version, createdAt, app name and version,
+ *                                             schema version, recipient, sealed content key
+ * records, each: [type: 1 byte][length: 4 bytes][nonce: 12 bytes][AES-256-GCM ciphertext]
+ *   1 manifest  JSON: times, versions, rows per table, every file's id, size and SHA-256,
+ *               files that were missing on the device
+ *   4 table     JSON: one table's columns and rows
  *   2 file      36-byte file id, then the file's plain bytes
  *   3 end       JSON: number of records before it
  * ```
  *
- * Every record is encrypted with the backup key, which is derived from the
- * data key; the header carries the data key wrapped by the recovery key, so
- * only the recovery key opens a backup. Each record's additional data binds
- * the header's digest, the record's position and its type: a record cannot be
- * moved, swapped between backups or cut off without the restore noticing.
+ * Records are encrypted with a random content key made for this backup
+ * alone and sealed to the recovery key's recipient (see
+ * `@daybook/security` backup keys): it is unrelated to the database key.
+ * Each record's additional data binds the header's digest, the record's
+ * position and its type, so a record cannot be moved, swapped between
+ * backups or cut off, and the header cannot be edited, without the restore
+ * noticing. The header holds no personal data.
+ *
+ * Version 1 (Phase 6) carried the data key wrapped by the recovery key and
+ * one manifest record with every table; it can still be read.
  */
 
 const MAGIC = utf8('DAYBOOK-BACKUP\n');
 const IV_BYTES = 12;
 const FORMAT = 'daybook-backup';
-export const BACKUP_VERSION = 1;
+const HEADER_LIMIT = 64 * 1024;
+export const BACKUP_FORMAT_VERSION = 2;
 export const BACKUP_EXTENSION = '.daybook';
 export const BACKUP_MIME_TYPE = 'application/octet-stream';
 
-export const RecordType = { Manifest: 1, File: 2, End: 3 } as const;
+export const RecordType = { Manifest: 1, File: 2, End: 3, Table: 4 } as const;
 export type RecordType = (typeof RecordType)[keyof typeof RecordType];
 
-export interface BackupHeader {
+export interface BackupHeaderV1 {
   readonly format: typeof FORMAT;
-  readonly version: number;
+  readonly version: 1;
   readonly createdAt: string;
   readonly recovery: RecoveryEnvelope;
 }
+
+export interface BackupHeaderV2 {
+  readonly format: typeof FORMAT;
+  readonly version: 2;
+  readonly createdAt: string;
+  readonly app: { readonly name: 'Daybook'; readonly version: string };
+  readonly schemaVersion: number;
+  readonly recipient: BackupRecipient;
+  readonly contentKey: SealedContentKey;
+}
+
+export type BackupHeader = BackupHeaderV1 | BackupHeaderV2;
 
 export interface ParsedBackup {
   readonly header: BackupHeader;
@@ -51,27 +74,37 @@ export interface ParsedBackup {
   readonly records: readonly { readonly type: number; readonly sealed: Uint8Array }[];
 }
 
+export type BackupFormatProblem = 'not-backup' | 'damaged' | 'newer-format';
+
 export class BackupFormatError extends Error {
-  constructor(message = 'This is not a Daybook backup, or the file is damaged.') {
-    super(message);
+  constructor(readonly problem: BackupFormatProblem) {
+    super(
+      problem === 'not-backup'
+        ? 'This is not a Daybook backup.'
+        : problem === 'newer-format'
+          ? 'This backup was made by a newer version of Daybook. Update Daybook, then restore it.'
+          : 'This backup is damaged and cannot be restored.',
+    );
     this.name = 'BackupFormatError';
   }
 }
 
-const recordContext = (digest: string, index: number, type: number) =>
-  utf8(`daybook/backup/v1/${digest}/${index}/${type}`);
+const recordContext = (version: number, digest: string, index: number, type: number) =>
+  utf8(`daybook/backup/v${version}/${digest}/${index}/${type}`);
 
 const writeU32 = (target: Uint8Array, offset: number, value: number) => {
   new DataView(target.buffer, target.byteOffset, target.byteLength).setUint32(offset, value);
 };
 
-/** Builds a backup file from plain records, encrypting each one. */
+/** Builds a version 2 backup file from plain records, encrypting each one. */
 export const writeBackup = async (
   key: CryptoKey,
-  header: Omit<BackupHeader, 'format' | 'version'>,
+  header: Omit<BackupHeaderV2, 'format' | 'version'>,
   records: readonly { type: RecordType; plaintext: Uint8Array }[],
 ): Promise<Uint8Array> => {
-  const headerBytes = utf8(JSON.stringify({ format: FORMAT, version: BACKUP_VERSION, ...header }));
+  const headerBytes = utf8(
+    JSON.stringify({ format: FORMAT, version: BACKUP_FORMAT_VERSION, ...header }),
+  );
   const digest = await sha256Hex(headerBytes);
   const all = [
     ...records,
@@ -83,7 +116,11 @@ export const writeBackup = async (
     const iv = randomBytes(IV_BYTES);
     const ciphertext = new Uint8Array(
       await globalThis.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, additionalData: recordContext(digest, index, record.type) },
+        {
+          name: 'AES-GCM',
+          iv,
+          additionalData: recordContext(BACKUP_FORMAT_VERSION, digest, index, record.type),
+        },
         key,
         new Uint8Array(record.plaintext),
       ),
@@ -93,8 +130,7 @@ export const writeBackup = async (
     writeU32(prefix, 1, IV_BYTES + ciphertext.length);
     parts.push(prefix, iv, ciphertext);
   }
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const file = new Uint8Array(total);
+  const file = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
   for (const part of parts) {
     file.set(part, offset);
@@ -114,43 +150,68 @@ const isEnvelope = (value: unknown): value is RecoveryEnvelope => {
   );
 };
 
+const isTime = (value: unknown): value is string =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
+/** Checks the header's shape for its version. Throws BackupFormatError. */
+const checkHeader = (header: unknown): BackupHeader => {
+  const value = header as Partial<Omit<BackupHeaderV2, 'version'>> &
+    Partial<Omit<BackupHeaderV1, 'version'>> & { version?: unknown };
+  if (typeof value !== 'object' || value === null || value.format !== FORMAT) {
+    throw new BackupFormatError('not-backup');
+  }
+  if (typeof value.version !== 'number' || !Number.isInteger(value.version)) {
+    throw new BackupFormatError('damaged');
+  }
+  if (value.version > BACKUP_FORMAT_VERSION) throw new BackupFormatError('newer-format');
+  if (!isTime(value.createdAt)) throw new BackupFormatError('damaged');
+  if (value.version === 1) {
+    if (!isEnvelope(value.recovery)) throw new BackupFormatError('damaged');
+    return value as BackupHeaderV1;
+  }
+  if (
+    value.version !== 2 ||
+    value.app?.name !== 'Daybook' ||
+    typeof value.app.version !== 'string' ||
+    typeof value.schemaVersion !== 'number' ||
+    !Number.isInteger(value.schemaVersion) ||
+    value.schemaVersion < 1 ||
+    !isBackupRecipient(value.recipient) ||
+    !isSealedContentKey(value.contentKey)
+  ) {
+    throw new BackupFormatError('damaged');
+  }
+  return value as BackupHeaderV2;
+};
+
 /** Reads the file's structure without decrypting anything. */
 export const parseBackup = async (file: Uint8Array): Promise<ParsedBackup> => {
   if (file.length < MAGIC.length + 4 || !MAGIC.every((byte, index) => file[index] === byte)) {
-    throw new BackupFormatError('This is not a Daybook backup.');
+    throw new BackupFormatError('not-backup');
   }
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   const headerLength = view.getUint32(MAGIC.length);
   const headerStart = MAGIC.length + 4;
-  if (headerLength > 64 * 1024 || headerStart + headerLength > file.length) {
-    throw new BackupFormatError();
+  if (headerLength > HEADER_LIMIT || headerStart + headerLength > file.length) {
+    throw new BackupFormatError('damaged');
   }
   const headerBytes = file.slice(headerStart, headerStart + headerLength);
-  let header: BackupHeader;
+  let raw: unknown;
   try {
-    header = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(headerBytes),
-    ) as BackupHeader;
+    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(headerBytes));
   } catch {
-    throw new BackupFormatError();
+    throw new BackupFormatError('damaged');
   }
-  if (
-    header?.format !== FORMAT ||
-    typeof header.createdAt !== 'string' ||
-    !isEnvelope(header.recovery)
-  ) {
-    throw new BackupFormatError();
-  }
-  if (header.version !== BACKUP_VERSION) {
-    throw new BackupFormatError('This backup was made by a newer version of Daybook.');
-  }
+  const header = checkHeader(raw);
   const records: { type: number; sealed: Uint8Array }[] = [];
   let offset = headerStart + headerLength;
   while (offset < file.length) {
-    if (offset + 5 > file.length) throw new BackupFormatError();
+    if (offset + 5 > file.length) throw new BackupFormatError('damaged');
     const type = file[offset]!;
     const length = view.getUint32(offset + 1);
-    if (length < IV_BYTES + 16 || offset + 5 + length > file.length) throw new BackupFormatError();
+    if (length < IV_BYTES + 16 || offset + 5 + length > file.length) {
+      throw new BackupFormatError('damaged');
+    }
     records.push({ type, sealed: file.subarray(offset + 5, offset + 5 + length) });
     offset += 5 + length;
   }
@@ -164,13 +225,18 @@ export const openRecord = async (
   index: number,
 ): Promise<{ type: number; plaintext: Uint8Array }> => {
   const record = backup.records[index];
-  if (!record) throw new BackupFormatError();
+  if (!record) throw new BackupFormatError('damaged');
   try {
     const plaintext = await globalThis.crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
         iv: record.sealed.slice(0, IV_BYTES),
-        additionalData: recordContext(backup.headerDigest, index, record.type),
+        additionalData: recordContext(
+          backup.header.version,
+          backup.headerDigest,
+          index,
+          record.type,
+        ),
       },
       key,
       record.sealed.slice(IV_BYTES),
@@ -209,7 +275,7 @@ export const fileRecord = (fileId: string, bytes: Uint8Array): Uint8Array => {
 };
 
 export const readFileRecord = (plaintext: Uint8Array): { fileId: string; bytes: Uint8Array } => {
-  if (plaintext.length < FILE_ID_BYTES) throw new BackupFormatError();
+  if (plaintext.length < FILE_ID_BYTES) throw new BackupFormatError('damaged');
   return {
     fileId: new TextDecoder().decode(plaintext.subarray(0, FILE_ID_BYTES)),
     bytes: plaintext.slice(FILE_ID_BYTES),

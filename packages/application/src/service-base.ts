@@ -44,6 +44,11 @@ export abstract class ModuleService {
     return this.clock.now().toISOString();
   }
 
+  /** Tells open screens to reload, as after a restore replaced the data underneath them. */
+  refresh(): void {
+    this.changed();
+  }
+
   protected changed(): void {
     this.#revision += 1;
     for (const listener of this.#listeners) listener();
