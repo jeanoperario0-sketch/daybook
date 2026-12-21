@@ -5,13 +5,13 @@ calendar, mood tracker, habits and goals in one app. It runs in the browser, ins
 Progressive Web App (PWA), and ships to Android through Capacitor. There is no backend: data
 stays on the device.
 
-> **Status:** Phase 8 (full system quality assurance) is complete and awaiting approval; results
-> are in [QA_REPORT.md](QA_REPORT.md). Data is
-> stored encrypted behind a PIN, with a recovery key. Every area works offline: journal (with
-> photos and voice notes), tasks, grocery lists, calendar events, moods, habits and goals, with a
-> dashboard that summarises today. Encrypted backups restore with the recovery key alone, on this
-> device or a fresh installation, after a full check. See
-> [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+> **Version 1.0.0.** Use it at <https://jeanoperario0-sketch.github.io/daybook/> or install the
+> Android app from [Releases](https://github.com/jeanoperario0-sketch/daybook/releases/latest);
+> see [INSTALL.md](INSTALL.md) and the [user guide](USER_GUIDE.md). Data is stored encrypted
+> behind a PIN, with a recovery key. Every area works offline: journal (with photos and voice
+> notes), tasks, grocery lists, calendar events, moods, habits and goals, with a dashboard that
+> summarises today. Encrypted backups restore with the recovery key alone, on this device or a
+> fresh installation. Development history: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 ## Requirements
 
@@ -45,7 +45,7 @@ Run from the repository root.
 | `pnpm test:e2e` | Playwright smoke tests (desktop and mobile) against the production build. |
 | `pnpm check` | typecheck + lint + format check + unit tests. Run before every commit. |
 | `pnpm android:sync` | Build the web app and copy it into the Android project. |
-| `pnpm android:build` | Sync, then build a debug APK with Gradle (needs JDK 21 and the Android SDK). |
+| `pnpm android:build` | Sync, then build a debug APK with Gradle (needs JDK 21 and the Android SDK). Signed release builds: [RELEASING.md](RELEASING.md). |
 | `pnpm android:open` | Open the Android project in Android Studio. |
 
 First Playwright run on a new machine: `pnpm --filter @daybook/web exec playwright install chromium`.
@@ -84,6 +84,11 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`). Run `pnpm check` before committing.
 
 ## Documentation
+
+- [INSTALL.md](INSTALL.md): install and update the web app and the Android app
+- [USER_GUIDE.md](USER_GUIDE.md): how to use Daybook
+- [RELEASE_NOTES.md](RELEASE_NOTES.md): what is in this release
+- [RELEASING.md](RELEASING.md): versioning, signing, building and publishing a release
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, boundaries, platform and UI conventions
 - [SECURITY.md](SECURITY.md): encryption, PIN and recovery design, limitations and known risks

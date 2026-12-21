@@ -1,9 +1,25 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { copyFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import packageJson from './package.json' with { type: 'json' };
 import { manifest } from './src/pwa/manifest.ts';
+
+/**
+ * The build number for a version: major × 10000 + minor × 100 + patch, so
+ * 1.2.3 is 10203. Android uses it as the version code, which must grow with
+ * every release; android/app/build.gradle computes the same number.
+ */
+const buildNumber = (version: string): number => {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) throw new Error(`Version ${version} is not MAJOR.MINOR.PATCH.`);
+  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  if (minor > 99 || patch > 99)
+    throw new Error(`Version ${version}: minor and patch must be under 100.`);
+  return major * 10_000 + minor * 100 + patch;
+};
 
 /**
  * Content-Security-Policy for built pages. Daybook talks to no server, so
@@ -42,17 +58,46 @@ const securityPolicy = (mode: string): Plugin => ({
   ],
 });
 
+/**
+ * GitHub Pages serves the site from a sub-folder: pages are not found at the
+ * root, so give them a copy of the app shell as `404.html`. The app's router
+ * then shows the right screen for a deep link on a first visit; later visits
+ * are answered by the service worker.
+ */
+const pagesFallback = (): Plugin => {
+  let outDir = 'dist';
+  return {
+    name: 'daybook-pages-fallback',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    closeBundle() {
+      copyFileSync(join(outDir, 'index.html'), join(outDir, '404.html'));
+    },
+  };
+};
+
 export default defineConfig(({ mode }) => ({
+  // The folder the site is served from: `/daybook/` on GitHub Pages (set by the
+  // deploy workflow), `/` locally and inside the Android app.
+  base: mode === 'android' ? '/' : (process.env['DAYBOOK_BASE'] ?? '/'),
   // Written into backups, so a restore can say which version made them.
-  define: { 'import.meta.env.APP_VERSION': JSON.stringify(packageJson.version) },
+  define: {
+    'import.meta.env.APP_VERSION': JSON.stringify(packageJson.version),
+    'import.meta.env.APP_BUILD': JSON.stringify(buildNumber(packageJson.version)),
+  },
   plugins: [
     securityPolicy(mode),
+    pagesFallback(),
     react(),
     tailwindcss(),
     VitePWA({
       // Registration happens in src/pwa/register.ts so the native Android shell can skip it.
       injectRegister: null,
-      registerType: 'autoUpdate',
+      // A new version waits until the person reloads (src/pwa/UpdateNotice.tsx) or closes
+      // every Daybook window: never swapped under an open page.
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest,
       workbox: {
@@ -61,6 +106,10 @@ export default defineConfig(({ mode }) => ({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        // Take control of the page on the first install, so Daybook works offline without a
+        // reload. An update still waits: it activates only after "Reload now" or once every
+        // window is closed, and only then claims pages.
+        clientsClaim: true,
       },
       devOptions: { enabled: false },
     }),
@@ -71,7 +120,8 @@ export default defineConfig(({ mode }) => ({
   preview: { port: 4173, strictPort: true },
   build: {
     target: 'es2022',
-    sourcemap: true,
+    // No source maps in shipped builds: they would double the download and the APK's web files.
+    sourcemap: false,
     rolldownOptions: {
       output: {
         // React and the router change far less often than the app: a chunk of

@@ -6,7 +6,21 @@ All notable changes to Daybook are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-21
+
+First public release: the web app on GitHub Pages and a signed Android APK. Everything below
+went into it. Release notes for people using Daybook: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
 ### Added
+
+- Phase 9 release: version 1.0.0 (build 10000) shared by the web app and Android; an About
+  section in Settings with version, build, data format and how Daybook is running; a notice
+  when a new web version is ready, which reloads only when asked; GitHub Pages hosting under
+  `/daybook/` with a fallback page for deep links; GitHub Actions for checks and deployment.
+- Android: permanent application id `io.github.jeanoperario0_sketch.daybook`, release
+  signing (APK Signature Scheme v2 and v3) from a keystore kept outside the repository, the
+  Daybook icon as an adaptive and themed icon, a bookcloth launch screen, and a separate
+  `.debug` id for debug builds.
 
 - Phase 8 quality assurance: [QA_REPORT.md](QA_REPORT.md); edge-case unit tests for core rules
   and authentication; integration and screen tests for To-Do and Groceries; end-to-end
@@ -123,6 +137,10 @@ All notable changes to Daybook are recorded here. The format follows
 - ESLint `no-console` rule.
 
 ### Changed
+
+- The service worker no longer replaces itself under an open page: a new version waits until
+  the person reloads from the notice or closes every Daybook window.
+- Built pages carry no source maps.
 
 - Backup and restore messages say what went wrong: not a backup, damaged, cut short, made by a
   newer version, mistyped key, wrong key, not enough space.

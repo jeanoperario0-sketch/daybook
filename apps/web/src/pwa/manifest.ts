@@ -2,13 +2,14 @@ import type { ManifestOptions } from 'vite-plugin-pwa';
 
 /** Web app manifest. Shared by the Vite build and the manifest validity test. */
 export const manifest: Partial<ManifestOptions> = {
-  id: '/',
+  // Relative to the manifest, so the same manifest works at the root and under /daybook/.
+  id: './',
   name: 'Daybook',
   short_name: 'Daybook',
   description: 'Your journal, lists, calendar and habits in one private place.',
   lang: 'en',
-  start_url: '/',
-  scope: '/',
+  start_url: './',
+  scope: './',
   display: 'standalone',
   orientation: 'any',
   theme_color: '#1e3b3f',

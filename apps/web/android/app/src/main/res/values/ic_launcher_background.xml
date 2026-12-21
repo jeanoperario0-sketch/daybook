@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Bookcloth: the cover colour of the app's lock screen and sidebar. -->
+    <color name="ic_launcher_background">#1E3B3F</color>
+    <color name="splash_background">#1E3B3F</color>
 </resources>

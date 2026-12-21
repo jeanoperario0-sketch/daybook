@@ -63,3 +63,18 @@ describe('application shell', () => {
     expect(screen.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/');
   });
 });
+
+describe('about Daybook', () => {
+  it('shows the version, build, data format and how Daybook is running', async () => {
+    await renderApp('/settings');
+    const about = await screen.findByRole('heading', { name: 'About' });
+    const card = about.nextElementSibling as HTMLElement;
+    const value = (label: string) =>
+      within(card).getByText(label).nextElementSibling?.textContent ?? '';
+
+    expect(value('Version')).toMatch(/^\d+\.\d+\.\d+$|^0\.0\.0-dev$/);
+    expect(value('Build')).toMatch(/^\d+$/);
+    expect(value('Data format')).toMatch(/^Schema \d+$/);
+    expect(value('Running as')).toBe('Web browser');
+  });
+});

@@ -1,7 +1,7 @@
 {
   "name": "daybook",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Daybook: a private, offline-first personal organizer for web and Android.",
   "type": "module",
   "packageManager": "pnpm@9.0.0",

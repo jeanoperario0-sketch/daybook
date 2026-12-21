@@ -31,6 +31,17 @@ export interface FeatureMedia {
   ) => Promise<'saved' | 'cancelled'>;
 }
 
+/** Which Daybook this is, for Settings and for support questions. */
+export interface AboutInfo {
+  /** Semantic version, for example 1.0.0. */
+  readonly version: string;
+  /** Increases with every release; the Android version code. */
+  readonly build: number;
+  /** The database structure this version writes. */
+  readonly schemaVersion: number;
+  readonly runtime: 'android' | 'installed-web-app' | 'browser';
+}
+
 /** What feature UI may use. It never contains keys: only services and their safe snapshots. */
 export interface FeatureServices {
   readonly app: ApplicationServices;
@@ -38,6 +49,7 @@ export interface FeatureServices {
   readonly setSecureScreen: (enabled: boolean) => Promise<void>;
   readonly appearance: AppearanceControl;
   readonly media: FeatureMedia;
+  readonly about: AboutInfo;
 }
 
 const ServicesContext = createContext<FeatureServices | null>(null);

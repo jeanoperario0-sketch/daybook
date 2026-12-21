@@ -14,7 +14,8 @@ describe('web app manifest', () => {
   it('has the fields browsers require for installation', () => {
     expect(manifest.name).toBeTruthy();
     expect(manifest.short_name).toBeTruthy();
-    expect(manifest.start_url).toBe('/');
+    expect(manifest.start_url).toBe('./');
+    expect(manifest.scope).toBe('./');
     expect(['standalone', 'fullscreen', 'minimal-ui']).toContain(manifest.display);
     expect(manifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(manifest.background_color).toMatch(/^#[0-9a-f]{6}$/i);

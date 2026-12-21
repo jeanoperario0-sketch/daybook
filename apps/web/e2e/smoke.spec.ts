@@ -96,7 +96,7 @@ test('serves a valid web app manifest and registers a service worker', async ({
   };
   expect(manifest.name).toBe('Daybook');
   expect(manifest.display).toBe('standalone');
-  expect(manifest.start_url).toBe('/');
+  expect(manifest.start_url).toBe('./');
   for (const icon of manifest.icons) {
     expect((await request.get(`/${icon.src}`)).ok(), icon.src).toBe(true);
   }

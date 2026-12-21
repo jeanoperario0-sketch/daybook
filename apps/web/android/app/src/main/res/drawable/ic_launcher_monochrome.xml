@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Daybook mark (apps/web/public/logo.svg) scaled into the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.171053"
+        android:scaleY="0.171053"
+        android:translateX="10.2105"
+        android:translateY="10.2105">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M158,104H354A18,18 0 0 1 372,122V390A18,18 0 0 1 354,408H158A18,18 0 0 1 140,390V122A18,18 0 0 1 158,104ZM286,104h52v176l-26,-22l-26,22ZM192,295H336A5,5 0 0 1 341,300V300A5,5 0 0 1 336,305H192A5,5 0 0 1 187,300V300A5,5 0 0 1 192,295ZM192,331H300A5,5 0 0 1 305,336V336A5,5 0 0 1 300,341H192A5,5 0 0 1 187,336V336A5,5 0 0 1 192,331Z" android:fillType="evenOdd" />
+    </group>
+</vector>

@@ -366,3 +366,17 @@ policy was not tried on a device.
 9. **Restore is not resumable.** If Daybook is closed after a new installation's PIN is set but
    before the restore finishes, the person unlocks an empty Daybook and restores again from
    Settings. Nothing is lost, since the backup file is unchanged.
+10. **Shared origin on GitHub Pages.** The website is served from
+    `https://jeanoperario0-sketch.github.io/daybook/`. Browsers treat every site under
+    `jeanoperario0-sketch.github.io` as one origin, and the same account already publishes other
+    Pages sites there (`/neja-app/`, `/neja-music/`). Script on any of them could read
+    Daybook's browser storage (ciphertext only) and use its non-extractable device key, which
+    makes offline PIN guessing (risk 1) possible for that code. The Content-Security-Policy's
+    `'self'` covers that whole origin too. The publisher accepted this risk for 1.0.0 because
+    they control those sites. Moving Daybook to its own domain (a custom domain on Pages) removes
+    it; people would then move their data with a backup.
+11. **Release signing key.** The Android signing key is a file on the publisher's computer
+    (`%USERPROFILE%\.daybook-release`), protected by a random password stored next to it. Anyone
+    who copies that folder can sign an update that Android would install over Daybook. Losing it
+    means no installed copy can ever be updated. Keep a private, offline backup, and consider
+    moving it into a password manager or hardware-backed store.

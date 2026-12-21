@@ -1,6 +1,7 @@
 import { createApplicationServices, type LockServiceSupport } from '@daybook/application';
 import { systemClock } from '@daybook/core';
 import {
+  CURRENT_SCHEMA_VERSION,
   createPlatformAdapters,
   currentPlatform,
   type PlatformAdapters,
@@ -43,6 +44,16 @@ export const assembleEnvironment = (
         nativePhotos: adapters.media.nativePhotos,
         persistence: adapters.media.persistence,
         saveFile: adapters.media.saveFile,
+      },
+      about: {
+        version: import.meta.env.APP_VERSION ?? '0.0.0-dev',
+        build: import.meta.env.APP_BUILD ?? 0,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        runtime: adapters.platform.isNative
+          ? 'android'
+          : adapters.platform.isInstalledPwa
+            ? 'installed-web-app'
+            : 'browser',
       },
       setSecureScreen: adapters.security.supported
         ? adapters.security.adapters.setSecureScreen

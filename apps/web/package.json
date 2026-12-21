@@ -1,6 +1,6 @@
 {
   "name": "@daybook/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Daybook application shell: web, PWA and Capacitor Android host.",
   "type": "module",

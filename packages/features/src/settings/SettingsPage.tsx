@@ -16,6 +16,7 @@ import { formatWait, pinProblemMessage } from '../security/messages';
 import { useRequestNewRecoveryKey } from '../security/SecurityGate';
 import { useLockSnapshot, useServices, type Appearance } from '../shared/services-context';
 import { settingsModule } from './module';
+import { AboutDaybook } from './AboutDaybook';
 import { StorageSettings } from './StorageSettings';
 
 function Row({
@@ -277,6 +278,8 @@ export default function SettingsPage() {
       </Card>
 
       <StorageSettings />
+
+      <AboutDaybook />
     </div>
   );
 }

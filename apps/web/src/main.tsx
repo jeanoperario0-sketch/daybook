@@ -13,11 +13,13 @@ import { AppProvider } from './app/AppContext';
 import { createAppEnvironment, markPlatform } from './app/environment';
 import { routes } from './app/routes';
 import { registerServiceWorker } from './pwa/register';
+import { UpdateNotice } from './pwa/UpdateNotice';
 
 const environment = createAppEnvironment();
 markPlatform(document.documentElement, environment.adapters.platform);
 
-const router = createBrowserRouter(routes);
+// Routes are written from the site's folder: `/daybook/journal` on GitHub Pages is `/journal` here.
+const router = createBrowserRouter(routes, { basename: import.meta.env.BASE_URL });
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element in index.html.');
@@ -28,6 +30,7 @@ createRoot(container).render(
       <SecurityGate>
         <RouterProvider router={router} />
       </SecurityGate>
+      <UpdateNotice />
     </AppProvider>
   </StrictMode>,
 );
