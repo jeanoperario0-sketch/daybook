@@ -180,6 +180,39 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   lists, `>` quotes, `**bold**`, `*italic*`), edited in a textarea and rendered by React elements,
   never as HTML.
 
+## To-Do and Groceries
+
+- **Schema 3** (`schema/003-productivity.ts`) rebuilds `todos` with a four-value `status`
+  (`pending`, `in_progress`, `completed`, `cancelled`), notes, repeat columns
+  (`repeat_unit`, `repeat_interval`, `repeat_anchor`, `repeat_until`), `version` and
+  `deleted_at`, and adds `todo_completions` (one row per completed or skipped occurrence). It adds
+  budget, currency, shopping day, `version` and `deleted_at` to `grocery_lists`, and rebuilds
+  `grocery_items` with `quantity_milli`, `unit`, `unit_price_minor`, notes and `purchased_at`.
+  The seven default grocery categories are seeded with fixed ids. Existing rows are carried over.
+  25 indexes in total.
+- **Recurrence** (`core/recurrence.ts`). A repeating task is one row. Occurrences are counted from
+  the anchor (`anchor + n × interval`), so a schedule on the 31st returns to the 31st after a short
+  month. Completing or skipping logs a `todo_completions` row with the occurrence's date and moves
+  `due_date` to the first occurrence after the later of the due date and today; past the end date
+  the task becomes completed. Reopening deletes the latest log row and restores its date. Later
+  occurrences are computed for the calendar and never stored. `complete` takes the expected
+  version, so a repeated tap cannot complete two occurrences.
+- **Money** (`core/money.ts`). Amounts are integers in the currency's minor unit (from
+  `Intl.NumberFormat`) and quantities are integers in thousandths. A line total is
+  `(quantity × price + 500) / 1000`, computed with `BigInt` in core and the same integer
+  expression in SQL, so list totals match. Display goes through `Intl.NumberFormat` with a decimal
+  string, never a binary fraction.
+- **Repositories** (`database/src/todo-repository.ts`, `grocery-repository.ts`, contracts in
+  `repositories`) follow the journal rules: one transaction per write, idempotent creates on
+  client-made UUIDs, optimistic versions, soft delete with Undo and a purge on the next unlock.
+  List summaries (counts and totals) are computed in one query.
+- **Services.** `TodoService` and `GroceryService` extend `ModuleService`
+  (`application/src/service-base.ts`): validation, the device's day, error mapping, revisions and
+  subscribers. In features, `useLiveQuery` (with `useTodoQuery`, `useGroceryQuery`,
+  `useJournalQuery`) reloads a query whenever its service writes.
+- **Calendar** reads tasks due in the month, their computed later occurrences, completions and lists
+  by shopping day from the two modules. It has no tables of its own for them.
+
 ## PWA
 
 - Manifest: `apps/web/src/pwa/manifest.ts` (one source, used by the build and by tests).

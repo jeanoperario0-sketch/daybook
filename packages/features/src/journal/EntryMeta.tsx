@@ -4,16 +4,12 @@ import {
   type JournalCategory,
   type JournalTag,
 } from '@daybook/core';
-import { Button } from '@daybook/ui';
+
 import { X } from 'lucide-react';
 import { useId, useState, type KeyboardEvent } from 'react';
+import { CategoryPicker as SharedCategoryPicker } from '../shared/CategoryPicker';
+import { chipInput } from '../shared/styles';
 import { useJournal } from '../shared/use-journal-query';
-
-const NEW_CATEGORY = '__new__';
-const NONE = '';
-
-const chipInput =
-  'h-9 rounded-full border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground';
 
 export function CategoryPicker({
   value,
@@ -25,85 +21,13 @@ export function CategoryPicker({
   onChange: (id: JournalCategoryId | null) => void;
 }) {
   const journal = useJournal();
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const selectId = useId();
-  const inputId = useId();
-
-  const add = async () => {
-    if (busy) return;
-    setBusy(true);
-    const result = await journal.createCategory(name);
-    setBusy(false);
-    if (!result.ok) return setError(result.error.message);
-    onChange(result.value.id);
-    setAdding(false);
-    setName('');
-    setError(null);
-  };
-
-  if (adding) {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={inputId} className="sr-only">
-          New category name
-        </label>
-        <input
-          id={inputId}
-          autoFocus
-          value={name}
-          maxLength={40}
-          placeholder="Category name"
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              void add();
-            }
-            if (event.key === 'Escape') setAdding(false);
-          }}
-          className={chipInput}
-        />
-        <Button size="sm" onClick={() => void add()} disabled={busy || !name.trim()}>
-          Add category
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
-          Cancel
-        </Button>
-        {error && (
-          <p role="alert" className="w-full text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <>
-      <label htmlFor={selectId} className="sr-only">
-        Category
-      </label>
-      <select
-        id={selectId}
-        value={value ?? NONE}
-        onChange={(event) => {
-          if (event.target.value === NEW_CATEGORY) return setAdding(true);
-          onChange((event.target.value || null) as JournalCategoryId | null);
-        }}
-        className={`${chipInput} pr-8`}
-      >
-        <option value={NONE}>No category</option>
-        {categories.map((category) => (
-          <option key={category.id} value={category.id}>
-            {category.name}
-          </option>
-        ))}
-        <option value={NEW_CATEGORY}>New category…</option>
-      </select>
-    </>
+    <SharedCategoryPicker
+      value={value}
+      categories={categories}
+      onChange={onChange}
+      onCreate={(name) => journal.createCategory(name)}
+    />
   );
 }
 

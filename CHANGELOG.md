@@ -8,6 +8,27 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 4 To-Do: home with overdue, today, next 7 days and undated tasks, quick add, completion
+  statistics and recent completions; task form with status, priority, category, due date, repeating
+  schedule, notes and completion history; task search with status, category, priority and due
+  filters and four sort orders; complete, skip, reopen and delete with Undo.
+- Phase 4 Groceries: multiple lists with rename, duplicate, archive (shopping history) and delete;
+  items with category, quantity, unit, price, notes and purchase time; quick entry; custom
+  categories; filters, search and grouping; budget totals in integer minor units with an
+  over-budget warning.
+- Tasks, repeating occurrences, completions and planned shopping lists in the calendar, read from
+  their modules without copies.
+- Schema version 3: task statuses, repeats, versions and soft delete, `todo_completions`, list
+  budgets, currencies and shopping days, item money and quantity columns, seeded grocery
+  categories.
+
+### Fixed
+
+- A price typed with a leading zero and three decimals ("0.019") is refused instead of being read
+  as nineteen.
+- Setup, unlock, recovery and new-recovery-key screens show an error if a step fails unexpectedly,
+  instead of waiting forever.
+
 - Phase 3 journal: home with today, recent entries, totals, favorites, drafts and monthly activity;
   editor with title, date, category, tags, favorite, structured text, preview, autosave, drafts,
   delete with Undo and protection against leaving with unsaved changes.

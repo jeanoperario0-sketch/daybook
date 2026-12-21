@@ -1,4 +1,4 @@
-import type { JournalService } from '@daybook/application';
+import type { GroceryService, JournalService, TodoService } from '@daybook/application';
 import { useCallback, useEffect, useState, useSyncExternalStore, type DependencyList } from 'react';
 import { useServices } from './services-context';
 
@@ -7,8 +7,22 @@ export type QueryState<T> =
   | { readonly status: 'ready'; readonly data: T }
   | { readonly status: 'error'; readonly data: T | undefined };
 
+/** Anything that reports changes to its data. */
+export interface ChangeSource {
+  subscribe(listener: () => void): () => void;
+  getRevision(): number;
+}
+
 export function useJournal(): JournalService {
   return useServices().app.journal;
+}
+
+export function useTodos(): TodoService {
+  return useServices().app.todos;
+}
+
+export function useGroceries(): GroceryService {
+  return useServices().app.groceries;
 }
 
 const sameInputs = (a: DependencyList, b: DependencyList) =>
@@ -20,23 +34,43 @@ interface Settled<T> {
   readonly data: T | undefined;
 }
 
+/** Sum of the sources' revisions: changes whenever either of them writes. */
+function useRevision(first: ChangeSource, second?: ChangeSource): number {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stopFirst = first.subscribe(listener);
+      const stopSecond = second?.subscribe(listener);
+      return () => {
+        stopFirst();
+        stopSecond?.();
+      };
+    },
+    [first, second],
+  );
+  const read = useCallback(
+    () => first.getRevision() + (second?.getRevision() ?? 0),
+    [first, second],
+  );
+  return useSyncExternalStore(subscribe, read);
+}
+
 /**
- * Loads journal data and reloads it whenever journal data changes anywhere in
- * the app. Keeps the previous data while reloading, so lists do not flash.
+ * Loads data and reloads it whenever any of the sources changes. Keeps the
+ * previous data while reloading, so lists do not flash.
  */
-export function useJournalQuery<T>(
-  load: (journal: JournalService) => Promise<T>,
+export function useLiveQuery<T>(
+  sources: readonly [ChangeSource] | readonly [ChangeSource, ChangeSource],
+  load: () => Promise<T>,
   deps: DependencyList,
 ): QueryState<T> & { readonly retry: () => void } {
-  const journal = useJournal();
-  const revision = useSyncExternalStore(journal.subscribe, journal.getRevision);
+  const revision = useRevision(sources[0], sources[1]);
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<Settled<T> | null>(null);
-  const inputs = [journal, revision, attempt, ...deps];
+  const inputs = [...sources, revision, attempt, ...deps];
 
   useEffect(() => {
     let current = true;
-    load(journal).then(
+    load().then(
       (data) => current && setSettled({ inputs, ok: true, data }),
       () => current && setSettled((previous) => ({ inputs, ok: false, data: previous?.data })),
     );
@@ -54,4 +88,29 @@ export function useJournalQuery<T>(
   return settled.ok
     ? { status: 'ready', data: settled.data as T, retry }
     : { status: 'error', data: settled.data, retry };
+}
+
+/** Journal data that reloads whenever journal data changes anywhere in the app. */
+export function useJournalQuery<T>(
+  load: (journal: JournalService) => Promise<T>,
+  deps: DependencyList,
+): QueryState<T> & { readonly retry: () => void } {
+  const journal = useJournal();
+  return useLiveQuery([journal], () => load(journal), deps);
+}
+
+export function useTodoQuery<T>(
+  load: (todos: TodoService) => Promise<T>,
+  deps: DependencyList,
+): QueryState<T> & { readonly retry: () => void } {
+  const todos = useTodos();
+  return useLiveQuery([todos], () => load(todos), deps);
+}
+
+export function useGroceryQuery<T>(
+  load: (groceries: GroceryService) => Promise<T>,
+  deps: DependencyList,
+): QueryState<T> & { readonly retry: () => void } {
+  const groceries = useGroceries();
+  return useLiveQuery([groceries], () => load(groceries), deps);
 }

@@ -2,7 +2,7 @@ import type { UnlockOutcome } from '@daybook/application';
 import { useState } from 'react';
 import { useLockSnapshot, useServices } from '../shared/services-context';
 import { CoverLayout } from './CoverLayout';
-import { formatWait } from './messages';
+import { formatWait, unexpectedFailureMessage } from './messages';
 import { PinPad } from './PinPad';
 import { RecoveryResetFlow } from './RecoveryResetFlow';
 import { nextFrame, useNow } from './use-now';
@@ -39,10 +39,11 @@ export function LockScreen() {
     setChecking(true);
     setError(null);
     await nextFrame();
-    const outcome = await lock.unlock(value);
+    const outcome = await lock.unlock(value).catch(() => null);
     setPin('');
     setChecking(false);
-    if (!outcome.ok) setError(outcomeMessage(outcome));
+    if (!outcome) setError(unexpectedFailureMessage);
+    else if (!outcome.ok) setError(outcomeMessage(outcome));
   };
 
   const description =

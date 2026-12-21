@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { useLockSnapshot, useServices } from '../shared/services-context';
 import { CoverLayout } from './CoverLayout';
 import { CreatePinSteps } from './CreatePinSteps';
-import { formatWait, pinProblemMessage } from './messages';
+import { formatWait, pinProblemMessage, unexpectedFailureMessage } from './messages';
 import { nextFrame, useNow } from './use-now';
 
 const failureMessage = (outcome: Exclude<RecoveryOutcome, { ok: true }>): string => {
@@ -41,8 +41,9 @@ export function RecoveryResetFlow({ onCancel }: { onCancel: () => void }) {
     setBusy(true);
     setError(null);
     await nextFrame();
-    const outcome = await lock.resetPinWithRecoveryKey(recoveryKey, pin);
+    const outcome = await lock.resetPinWithRecoveryKey(recoveryKey, pin).catch(() => null);
     setBusy(false);
+    if (!outcome) return setError(unexpectedFailureMessage);
     if (outcome.ok) return;
     setError(failureMessage(outcome));
     if (outcome.reason !== 'weak-pin') setStep('key');

@@ -128,6 +128,9 @@ one tab open the database, so two tabs cannot overwrite each other's image.
   they are inside the encrypted file on both platforms (on the web the whole image is rewritten).
 - The theme choice (`daybook:appearance`) is the only new item outside the encrypted database. It
   holds "system", "light" or "dark" and nothing else.
+- Tasks, completion history, grocery lists, items, prices and budgets live only in the encrypted
+  database, with the same soft delete and purge on the next unlock. Nothing about them is kept in
+  `localStorage` or anywhere else outside it.
 
 ### No plaintext fallback
 

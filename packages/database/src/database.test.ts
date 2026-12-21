@@ -1,3 +1,4 @@
+import { DEFAULT_GROCERY_CATEGORIES } from '@daybook/core';
 import { createId } from '@daybook/core';
 import { DataKey } from '@daybook/security';
 import { createMemoryIdbStore } from '@daybook/storage';
@@ -61,13 +62,19 @@ describe('web SQLite WASM database', () => {
         'journal_entries_favorites',
         'journal_entries_by_category',
         'todos_open_by_due',
+        'todo_completions_by_day',
         'grocery_items_by_list',
+        'grocery_items_by_name',
+        'grocery_lists_planned',
         'habit_logs_by_date',
         'reminders_due',
         'calendar_events_by_start',
       ]),
     );
-    expect(indexes).toHaveLength(17);
+    expect(indexes).toHaveLength(25);
+    expect(await db.query('SELECT name FROM grocery_categories ORDER BY sort_order')).toEqual(
+      DEFAULT_GROCERY_CATEGORIES.map(({ name }) => ({ name })),
+    );
     expect(tables).toContain('journal_search');
     expect(await db.query('SELECT version FROM schema_migrations ORDER BY version')).toEqual(
       schemaMigrations.map((migration) => ({ version: migration.version })),
@@ -260,6 +267,62 @@ describe('web SQLite WASM database', () => {
         "SELECT entry_id FROM journal_search WHERE journal_search MATCH 'gull*'",
       ),
     ).toEqual([{ entry_id: '6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f50' }]);
+    await manager.close();
+  });
+
+  it('upgrades a version 2 database to the productivity schema and keeps tasks and items', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    const v2 = new DatabaseManager(driver, schemaMigrations.slice(0, 2));
+    const db = await v2.open(keys.first);
+    const task = '6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f51';
+    const done = '6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f52';
+    const list = '6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f53';
+    const item = '6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f54';
+    await db.execute(
+      `INSERT INTO todos (id, title, notes, due_date, priority, completed_at, created_at, updated_at)
+       VALUES (?, 'Call the plumber', NULL, '2026-12-22', 2, NULL, 'x', 'x'),
+              (?, 'Return library books', 'Two books', NULL, 0, '2026-12-20T10:00:00.000Z', 'x', 'x')`,
+      [task, done],
+    );
+    await db.execute(
+      "INSERT INTO grocery_lists (id, name, created_at, updated_at) VALUES (?, 'Weekly shop', 'x', 'x')",
+      [list],
+    );
+    await db.execute(
+      `INSERT INTO grocery_items (id, list_id, name, quantity, unit, checked_at, created_at, updated_at)
+       VALUES (?, ?, 'Apples', 1.5, 'kg', '2026-12-20T10:00:00.000Z', 'x', 'x')`,
+      [item, list],
+    );
+    await v2.close();
+
+    const manager = new DatabaseManager(driver);
+    const upgraded = await manager.open(keys.again());
+    expect(
+      await upgraded.query('SELECT id, status, notes, version FROM todos ORDER BY title'),
+    ).toEqual([
+      { id: task, status: 'pending', notes: '', version: 1 },
+      { id: done, status: 'completed', notes: 'Two books', version: 1 },
+    ]);
+    expect(
+      await upgraded.query('SELECT todo_id, outcome, completed_on FROM todo_completions'),
+    ).toEqual([{ todo_id: done, outcome: 'completed', completed_on: '2026-12-20' }]);
+    expect(
+      await upgraded.query(
+        'SELECT quantity_milli, unit, unit_price_minor, purchased_at FROM grocery_items',
+      ),
+    ).toEqual([
+      {
+        quantity_milli: 1500,
+        unit: 'kg',
+        unit_price_minor: null,
+        purchased_at: '2026-12-20T10:00:00.000Z',
+      },
+    ]);
+    expect(await upgraded.query('SELECT currency, budget_minor FROM grocery_lists')).toEqual([
+      { currency: 'USD', budget_minor: null },
+    ]);
+    expect(await upgraded.query('PRAGMA foreign_key_check')).toEqual([]);
     await manager.close();
   });
 

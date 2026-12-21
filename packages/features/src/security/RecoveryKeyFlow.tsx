@@ -3,7 +3,7 @@ import { Button } from '@daybook/ui';
 import { useId, useState } from 'react';
 import { useServices } from '../shared/services-context';
 import { CoverLayout } from './CoverLayout';
-import { formatWait } from './messages';
+import { formatWait, unexpectedFailureMessage } from './messages';
 import { PinPad } from './PinPad';
 import { nextFrame } from './use-now';
 
@@ -37,10 +37,11 @@ export function RecoveryKeyFlow({ initialKey, onDone, onCancel }: RecoveryKeyFlo
       setBusy(true);
       setError(null);
       await nextFrame();
-      const outcome = await lock.createNewRecoveryKey(value);
+      const outcome = await lock.createNewRecoveryKey(value).catch(() => null);
       setPin('');
       setBusy(false);
-      if (outcome.ok) setRecoveryKey(outcome.recoveryKey);
+      if (!outcome) setError(unexpectedFailureMessage);
+      else if (outcome.ok) setRecoveryKey(outcome.recoveryKey);
       else if (outcome.reason === 'throttled')
         setError(`Too many wrong PINs. Try again in ${formatWait(outcome.retryAt - Date.now())}.`);
       else setError('That PIN is not right.');

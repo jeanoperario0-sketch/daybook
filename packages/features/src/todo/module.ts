@@ -9,5 +9,10 @@ export const todoModule: FeatureModule = {
   icon: ListTodo,
   group: 'lists',
   mobileTab: true,
-  loadPage: () => import('./TodoPage'),
+  loadPage: () => import('./TodoHomePage'),
+  pages: [
+    { path: 'tasks', loadPage: () => import('./TodoTasksPage') },
+    { path: 'new', loadPage: () => import('./TaskEditorPage') },
+    { path: ':taskId', loadPage: () => import('./TaskEditorPage') },
+  ],
 };

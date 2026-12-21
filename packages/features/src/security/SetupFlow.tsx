@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useServices } from '../shared/services-context';
 import { CoverLayout } from './CoverLayout';
 import { CreatePinSteps } from './CreatePinSteps';
-import { pinProblemMessage } from './messages';
+import { pinProblemMessage, unexpectedFailureMessage } from './messages';
 import { nextFrame } from './use-now';
 
 /** First run: choose a PIN. The recovery key is shown next, by RecoveryKeyFlow. */
@@ -23,11 +23,12 @@ export function SetupFlow({ onStart, onRecoveryKey, onFailed }: SetupFlowProps) 
     setError(null);
     onStart();
     await nextFrame();
-    const outcome = await lock.setupPin(pin);
-    if (outcome.ok) return onRecoveryKey(outcome.recoveryKey);
+    const outcome = await lock.setupPin(pin).catch(() => null);
+    if (outcome?.ok) return onRecoveryKey(outcome.recoveryKey);
     setBusy(false);
     onFailed();
-    if (outcome.reason === 'weak-pin') setError(pinProblemMessage[outcome.problem]);
+    if (!outcome) setError(unexpectedFailureMessage);
+    else if (outcome.reason === 'weak-pin') setError(pinProblemMessage[outcome.problem]);
     else setError('Daybook is open in another tab. Close it there, then try again.');
   };
 

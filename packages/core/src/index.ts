@@ -4,3 +4,7 @@ export * from './local-date';
 export * from './clock';
 export * from './errors';
 export * from './journal';
+export * from './recurrence';
+export * from './money';
+export * from './todo';
+export * from './groceries';

@@ -1,7 +1,13 @@
 import { systemClock, type Clock } from '@daybook/core';
-import { createJournalRepository } from '@daybook/database';
+import {
+  createGroceryRepository,
+  createJournalRepository,
+  createTodoRepository,
+} from '@daybook/database';
+import { GroceryService } from './groceries/grocery-service';
 import { JournalService } from './journal/journal-service';
 import { AppLockService, type LockServiceSupport } from './lock-service';
+import { TodoService } from './todo/todo-service';
 
 /** Infrastructure the application layer needs; the shell builds one instance at start-up. */
 export interface ApplicationDependencies {
@@ -14,6 +20,8 @@ export interface ApplicationServices {
   readonly lock: AppLockService;
   /** Journal use cases. Reads and writes need Daybook to be unlocked. */
   readonly journal: JournalService;
+  readonly todos: TodoService;
+  readonly groceries: GroceryService;
 }
 
 export const createApplicationServices = (
@@ -25,7 +33,17 @@ export const createApplicationServices = (
     createJournalRepository(() => lock.database()),
     clock,
   );
-  // Entries deleted in an earlier session are removed for good once Daybook opens again.
+  const todos = new TodoService(
+    createTodoRepository(() => lock.database()),
+    clock,
+  );
+  const groceries = new GroceryService(
+    createGroceryRepository(() => lock.database()),
+    clock,
+  );
+  // Records deleted in an earlier session are removed for good once Daybook opens again.
   lock.addAfterUnlock(() => journal.purgeRemoved());
-  return { clock, lock, journal };
+  lock.addAfterUnlock(() => todos.purgeRemoved());
+  lock.addAfterUnlock(() => groceries.purgeRemoved());
+  return { clock, lock, journal, todos, groceries };
 };

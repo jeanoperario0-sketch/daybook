@@ -4,3 +4,6 @@ export * from './lock-service';
 export * from './auto-lock';
 export * from './journal/journal-service';
 export * from './journal/editor-session';
+export * from './service-base';
+export * from './todo/todo-service';
+export * from './groceries/grocery-service';

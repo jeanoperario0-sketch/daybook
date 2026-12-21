@@ -1,6 +1,14 @@
-import { parseLocalDate, toLocalDate, type LocalDate } from '@daybook/core';
+import {
+  occurrencesBetween,
+  parseLocalDate,
+  toLocalDate,
+  type GroceryListSummary,
+  type LocalDate,
+  type Task,
+  type TaskCompletion,
+} from '@daybook/core';
 import { Button, cn } from '@daybook/ui';
-import { ChevronLeft, ChevronRight, PenLine } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PenLine, Plus, Repeat } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
@@ -18,7 +26,8 @@ import {
 } from '../journal/dates';
 import { EntryList } from '../journal/EntryList';
 import { EmptyState, ErrorState, LoadingLines } from '../shared/states';
-import { useJournalQuery } from '../shared/use-journal-query';
+import { sectionLabel } from '../shared/styles';
+import { useGroceryQuery, useJournalQuery, useTodoQuery } from '../shared/use-journal-query';
 import { calendarModule } from './module';
 
 /** First day of the week for the device's locale (1 = Monday … 7 = Sunday). */
@@ -41,9 +50,51 @@ const shiftDays = (date: LocalDate, days: number): LocalDate => {
   return toLocalDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 12));
 };
 
+interface TaskMark {
+  readonly task: Task;
+  /** True for a later occurrence of a repeating task, worked out from its schedule. */
+  readonly projected: boolean;
+}
+
+const push = <T,>(map: Map<LocalDate, T[]>, date: LocalDate, value: T) => {
+  const list = map.get(date);
+  if (list) list.push(value);
+  else map.set(date, [value]);
+};
+
 /**
- * `/calendar`: a month of days. The calendar has no journal records of its
- * own: it reads entry counts and entries straight from the journal.
+ * Where tasks, completions and planned shopping lists fall in a month. Later
+ * occurrences of a repeating task are computed from its schedule, not stored.
+ */
+function placeRecords(
+  from: LocalDate,
+  to: LocalDate,
+  tasks: readonly Task[],
+  completions: readonly TaskCompletion[],
+  lists: readonly GroceryListSummary[],
+) {
+  const due = new Map<LocalDate, TaskMark[]>();
+  const done = new Map<LocalDate, TaskCompletion[]>();
+  const shopping = new Map<LocalDate, GroceryListSummary[]>();
+  for (const task of tasks) {
+    if (!task.dueDate) continue;
+    if (task.repeat && task.repeatAnchor) {
+      const rule = { ...task.repeat, anchor: task.repeatAnchor };
+      for (const date of occurrencesBetween(rule, task.dueDate, from, to)) {
+        push(due, date, { task, projected: date !== task.dueDate });
+      }
+    } else if (task.dueDate >= from && task.dueDate <= to) {
+      push(due, task.dueDate, { task, projected: false });
+    }
+  }
+  for (const completion of completions) push(done, completion.completedOn, completion);
+  for (const list of lists) if (list.plannedFor) push(shopping, list.plannedFor, list);
+  return { due, done, shopping };
+}
+
+/**
+ * `/calendar`: a month of days. The calendar has no records of its own: it
+ * reads journal entries, tasks and planned shopping lists from their modules.
  */
 export default function CalendarPage() {
   const [params, setParams] = useSearchParams();
@@ -59,6 +110,21 @@ export default function CalendarPage() {
     [selected],
   );
   const counts = new Map((activity.data ?? []).map((day) => [day.date, day.count]));
+  const calendarTasks = useTodoQuery((todos) => todos.calendar(month, monthEnd(month)), [month]);
+  const plannedLists = useGroceryQuery(
+    (groceries) => groceries.listPlanned(month, monthEnd(month)),
+    [month],
+  );
+  const placed = placeRecords(
+    month,
+    monthEnd(month),
+    calendarTasks.data?.tasks ?? [],
+    calendarTasks.data?.completions ?? [],
+    plannedLists.data ?? [],
+  );
+  const dayTasks = placed.due.get(selected) ?? [];
+  const dayDone = placed.done.get(selected) ?? [];
+  const dayLists = placed.shopping.get(selected) ?? [];
 
   const select = (date: LocalDate, moveFocus = false) => {
     focusAfterMove.current = moveFocus;
@@ -101,7 +167,7 @@ export default function CalendarPage() {
       <header className="mb-8">
         <h1 className="font-display text-4xl leading-tight md:text-5xl">{calendarModule.title}</h1>
         <p className="mt-3 max-w-prose text-lg text-muted-foreground">
-          The days you wrote in your journal, month by month.
+          Your journal, tasks and shopping, day by day.
         </p>
       </header>
 
@@ -143,6 +209,15 @@ export default function CalendarPage() {
               onRetry={activity.retry}
             />
           )}
+          {(calendarTasks.status === 'error' || plannedLists.status === 'error') && (
+            <ErrorState
+              message="Tasks or shopping lists for this month could not be loaded."
+              onRetry={() => {
+                calendarTasks.retry();
+                plannedLists.retry();
+              }}
+            />
+          )}
 
           <div className="grid grid-cols-7 gap-1 text-center" aria-hidden>
             {weekdays.map((day) => (
@@ -167,6 +242,19 @@ export default function CalendarPage() {
             {Array.from({ length: days }, (_, index) => {
               const date = `${monthKey(month)}-${String(index + 1).padStart(2, '0')}` as LocalDate;
               const count = counts.get(date) ?? 0;
+              const tasksDue = placed.due.get(date)?.length ?? 0;
+              const listsPlanned = placed.shopping.get(date)?.length ?? 0;
+              const extra = [
+                tasksDue ? (tasksDue === 1 ? '1 task due' : `${tasksDue} tasks due`) : null,
+                listsPlanned
+                  ? listsPlanned === 1
+                    ? '1 shopping list'
+                    : `${listsPlanned} shopping lists`
+                  : null,
+              ]
+                .filter(Boolean)
+                .map((text) => `, ${text}`)
+                .join('');
               const isSelected = date === selected;
               const isToday = date === today;
               return (
@@ -183,7 +271,7 @@ export default function CalendarPage() {
                       : count === 1
                         ? ', 1 journal entry'
                         : `, ${count} journal entries`
-                  }`}
+                  }${extra}`}
                   onClick={() => select(date)}
                   className={cn(
                     'relative flex aspect-square flex-col items-center justify-center rounded-lg border border-transparent font-mono text-sm transition-colors hover:bg-accent sm:aspect-[4/3]',
@@ -192,7 +280,7 @@ export default function CalendarPage() {
                   )}
                 >
                   {index + 1}
-                  <span aria-hidden className="mt-1 flex h-1.5 gap-0.5">
+                  <span aria-hidden className="mt-1 flex h-1.5 items-center gap-0.5">
                     {Array.from({ length: Math.min(count, 3) }, (_, dot) => (
                       <span
                         key={dot}
@@ -202,11 +290,41 @@ export default function CalendarPage() {
                         )}
                       />
                     ))}
+                    {tasksDue > 0 && (
+                      <span
+                        className={cn(
+                          'ml-0.5 size-1.5 rounded-[1px] border border-foreground/80',
+                          isSelected && 'border-primary',
+                        )}
+                      />
+                    )}
+                    {listsPlanned > 0 && (
+                      <span
+                        className={cn(
+                          'ml-0.5 size-1.5 rotate-45 bg-foreground/70',
+                          isSelected && 'bg-primary',
+                        )}
+                      />
+                    )}
                   </span>
                 </button>
               );
             })}
           </div>
+          <p
+            aria-hidden
+            className="mt-4 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-muted-foreground"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-foreground/70" /> Journal entry
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-[1px] border border-foreground/80" /> Task due
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rotate-45 bg-foreground/70" /> Shopping
+            </span>
+          </p>
         </section>
 
         <section aria-labelledby="calendar-day" aria-busy={entries.status === 'loading'}>
@@ -237,6 +355,91 @@ export default function CalendarPage() {
               <PenLine aria-hidden /> Write an entry for this day
             </Link>
           </Button>
+
+          <div className="mt-10" aria-busy={calendarTasks.status === 'loading'}>
+            <h3 className={sectionLabel}>Tasks</h3>
+            {dayTasks.length === 0 && dayDone.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">No tasks due on this day.</p>
+            ) : (
+              <ul
+                className="mt-2 divide-y border-y"
+                aria-label={`Tasks for ${formatLong(selected)}`}
+              >
+                {dayTasks.map(({ task, projected }) => (
+                  <li key={`due-${task.id}`} className="flex items-baseline gap-3 py-2.5">
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 translate-y-0.5 rounded-[2px] border-2 border-foreground/70"
+                    />
+                    <Link
+                      to={`/todo/${task.id}`}
+                      className="min-w-0 flex-1 truncate hover:underline"
+                    >
+                      {task.title}
+                    </Link>
+                    {projected ? (
+                      <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                        <Repeat className="size-3" aria-hidden /> Repeats
+                      </span>
+                    ) : (
+                      <span className="font-mono text-xs text-muted-foreground">Due</span>
+                    )}
+                  </li>
+                ))}
+                {dayDone.map((completion) => (
+                  <li key={`done-${completion.id}`} className="flex items-baseline gap-3 py-2.5">
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 translate-y-0.5 rounded-[2px] bg-foreground/70"
+                    />
+                    <Link
+                      to={`/todo/${completion.taskId}`}
+                      className="min-w-0 flex-1 truncate text-muted-foreground line-through decoration-1 hover:underline"
+                    >
+                      {completion.taskTitle}
+                    </Link>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {completion.outcome === 'skipped' ? 'Skipped' : 'Done'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button asChild variant="outline" className="mt-4">
+              <Link to={`/todo/new?date=${selected}`}>
+                <Plus aria-hidden /> Add a task for this day
+              </Link>
+            </Button>
+          </div>
+
+          <div className="mt-10" aria-busy={plannedLists.status === 'loading'}>
+            <h3 className={sectionLabel}>Groceries</h3>
+            {dayLists.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                No shopping planned. Set a shopping day in a list's settings.
+              </p>
+            ) : (
+              <ul
+                className="mt-2 divide-y border-y"
+                aria-label={`Shopping for ${formatLong(selected)}`}
+              >
+                {dayLists.map((list) => (
+                  <li key={list.id} className="flex items-baseline gap-3 py-2.5">
+                    <span aria-hidden className="size-2 shrink-0 rotate-45 bg-foreground/70" />
+                    <Link
+                      to={`/groceries/${list.id}`}
+                      className="min-w-0 flex-1 truncate hover:underline"
+                    >
+                      {list.name}
+                    </Link>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {list.purchasedCount}/{list.itemCount} bought
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       </div>
     </div>

@@ -32,6 +32,8 @@ test('locks by hand and reopens with the PIN', async ({ page }) => {
 test('recovers a forgotten PIN with the recovery key, offline', async ({ page, context }) => {
   const recoveryKey = await setUpDaybook(page);
   await page.reload();
+  // Offline use starts once the service worker holds the app's files.
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20_000 });
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Forgot your PIN?' }).click();
   await page.getByLabel('Recovery key').fill(recoveryKey.toLowerCase());

@@ -9,5 +9,6 @@ export const groceriesModule: FeatureModule = {
   icon: ShoppingBasket,
   group: 'lists',
   mobileTab: false,
-  loadPage: () => import('./GroceriesPage'),
+  loadPage: () => import('./GroceriesHomePage'),
+  pages: [{ path: ':listId', loadPage: () => import('./GroceryListPage') }],
 };

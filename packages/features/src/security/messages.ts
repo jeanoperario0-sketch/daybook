@@ -13,3 +13,7 @@ export const formatWait = (ms: number): string => {
   const minutes = Math.ceil(seconds / 60);
   return `${minutes} minute${minutes === 1 ? '' : 's'}`;
 };
+
+/** A thrown failure, such as a part of the app that could not be fetched while offline. */
+export const unexpectedFailureMessage =
+  'Part of Daybook could not load. Go online once so Daybook can finish installing, then try again.';

@@ -60,6 +60,16 @@ describe('lock screen', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Journal' })).toBeInTheDocument();
   });
 
+  it('explains a failure that throws instead of spinning forever', async () => {
+    const user = userEvent.setup();
+    const { lock } = await renderApp('/', { start: 'locked' });
+    // For example, the PIN code's module could not be fetched while offline.
+    vi.spyOn(lock, 'unlock').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.type(screen.getByLabelText('PIN'), TEST_PIN);
+    expect(await screen.findByText(/Part of Daybook could not load/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('PIN')).toBeEnabled());
+  });
+
   it('makes the person wait after five wrong PINs', async () => {
     const user = userEvent.setup();
     await renderApp('/', { start: 'locked' });

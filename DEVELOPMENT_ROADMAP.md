@@ -22,9 +22,11 @@ Journal home, editor with autosave and drafts, categories, tags and favorites, f
 filters, journal activity in the calendar, light and dark themes. Carried over: running the Android
 instrumented tests on a device.
 
-## Phase 4: To-Do and Groceries (proposed)
+## Phase 4: To-Do and Groceries (complete, waiting for approval)
 
-Tasks with due dates, completion and overdue view; shopping list with reusable items.
+Tasks with statuses, priorities, categories, due dates, repeating schedules, search and completion
+history; shopping lists with categories, quantities, prices, budgets, duplication and shopping
+history; tasks and lists in the calendar. Carried over: Android instrumented tests on a device.
 
 ## Phase 5: Calendar (proposed)
 
