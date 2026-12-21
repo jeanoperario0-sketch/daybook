@@ -8,6 +8,25 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 5 Calendar: month, week and day views kept in the address, with previous, next and Today;
+  events (all day or timed, one or several days, location and notes) created from a button or an
+  hour, edited and deleted with Undo; overlapping events side by side; a current-time line; each
+  day's events, mood, habits, journal entries, tasks, milestones and shopping lists, read from
+  their modules without copies.
+- Phase 5 Mood Tracker: one primary mood a day on a five-step scale with a note, observations later
+  in the day, week and month summaries, a monthly trend with a table view, history, and logging,
+  changing or removing a past day's mood.
+- Phase 5 Habits: every day, chosen weekdays, times a week or every N days from a start date; tick
+  today or any past day; current and longest runs, completion share, week and month progress, a
+  14-day tally; archive, bring back and delete with Undo.
+- Phase 5 Goals: measurable goals (start, target, unit, values logged by date) and goals made of
+  milestones; due dates, progress against time elapsed, completion when asked, reopen, archive and
+  delete with Undo; milestones due soon.
+- Dashboard panels for today's mood, habits due today, today on the calendar, active goals and
+  upcoming milestones.
+- Schema version 4: one-mood-a-day index, `mood_observations`, habit schedules and versions, goal
+  kinds and values in thousandths, `goal_updates`, milestone due dates, event dates and
+  wall-clock times. Existing rows are carried over.
 - Phase 4 To-Do: home with overdue, today, next 7 days and undated tasks, quick add, completion
   statistics and recent completions; task form with status, priority, category, due date, repeating
   schedule, notes and completion history; task search with status, category, priority and due

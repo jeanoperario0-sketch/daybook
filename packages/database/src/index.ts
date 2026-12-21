@@ -8,3 +8,7 @@ export * from './sql-split';
 export * from './journal-repository';
 export * from './todo-repository';
 export * from './grocery-repository';
+export * from './mood-repository';
+export * from './habit-repository';
+export * from './goal-repository';
+export * from './event-repository';

@@ -68,10 +68,13 @@ describe('web SQLite WASM database', () => {
         'grocery_lists_planned',
         'habit_logs_by_date',
         'reminders_due',
-        'calendar_events_by_start',
+        'calendar_events_by_dates',
+        'mood_entries_one_per_day',
+        'goal_updates_by_goal',
+        'goal_milestones_open_by_due',
       ]),
     );
-    expect(indexes).toHaveLength(25);
+    expect(indexes).toHaveLength(29);
     expect(await db.query('SELECT name FROM grocery_categories ORDER BY sort_order')).toEqual(
       DEFAULT_GROCERY_CATEGORIES.map(({ name }) => ({ name })),
     );
@@ -94,23 +97,21 @@ describe('web SQLite WASM database', () => {
       ),
     ).rejects.toThrow(/FOREIGN KEY/);
     await expect(
-      db.execute('INSERT INTO goals (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)', [
-        '42',
-        'x',
-        now(),
-        now(),
-      ]),
-    ).rejects.toThrow(/CHECK/);
-    await expect(
       db.execute(
-        'INSERT INTO mood_entries (id, entry_date, logged_at, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-        [createId(), '2026-02-30', now(), 3, now(), now()],
+        "INSERT INTO goals (id, title, kind, start_date, created_at, updated_at) VALUES (?, ?, 'milestones', '2026-12-01', ?, ?)",
+        ['42', 'x', now(), now()],
       ),
     ).rejects.toThrow(/CHECK/);
     await expect(
       db.execute(
-        'INSERT INTO mood_entries (id, entry_date, logged_at, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-        [createId(), '2026-12-21', now(), 'happy', now(), now()],
+        'INSERT INTO mood_entries (id, entry_date, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        [createId(), '2026-02-30', 3, now(), now()],
+      ),
+    ).rejects.toThrow(/CHECK/);
+    await expect(
+      db.execute(
+        'INSERT INTO mood_entries (id, entry_date, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        [createId(), '2026-12-21', 'happy', now(), now()],
       ),
     ).rejects.toThrow(/cannot store TEXT value in INTEGER column|CHECK/);
     await manager.close();
@@ -139,7 +140,7 @@ describe('web SQLite WASM database', () => {
     await expect(
       db.transaction(async (tx) => {
         await tx.execute(
-          'INSERT INTO habits (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+          "INSERT INTO habits (id, name, schedule_kind, weekdays, start_date, created_at, updated_at) VALUES (?, ?, 'days', 127, '2026-12-01', ?, ?)",
           [createId(), 'Walk', now(), now()],
         );
         throw new Error('stop');
@@ -148,7 +149,7 @@ describe('web SQLite WASM database', () => {
     expect(await db.query('SELECT count(*) AS n FROM habits')).toEqual([{ n: 0 }]);
     await db.transaction(async (tx) => {
       await tx.execute(
-        'INSERT INTO habits (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+        "INSERT INTO habits (id, name, schedule_kind, weekdays, start_date, created_at, updated_at) VALUES (?, ?, 'days', 127, '2026-12-01', ?, ?)",
         [createId(), 'Read', now(), now()],
       );
     });
@@ -323,6 +324,118 @@ describe('web SQLite WASM database', () => {
       { currency: 'USD', budget_minor: null },
     ]);
     expect(await upgraded.query('PRAGMA foreign_key_check')).toEqual([]);
+    await manager.close();
+  });
+
+  it('upgrades a version 3 database to the tracking schema and keeps every record', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    const v3 = new DatabaseManager(driver, schemaMigrations.slice(0, 3));
+    const db = await v3.open(keys.first);
+    const ids = Array.from(
+      { length: 8 },
+      (_, index) => `7a1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f6${index}`,
+    );
+    const [moodA, moodB, habit, log, goal, milestone, event, other] = ids as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    await db.execute(
+      `INSERT INTO mood_entries (id, entry_date, logged_at, mood, note, created_at, updated_at)
+       VALUES (?, '2026-12-20', '2026-12-20T08:00:00.000Z', 2, 'Tired', 'a', 'a'),
+              (?, '2026-12-20', '2026-12-20T19:00:00.000Z', 4, NULL, 'b', 'b'),
+              (?, '2026-12-19', '2026-12-19T09:00:00.000Z', 3, NULL, 'c', 'c')`,
+      [moodA, moodB, other],
+    );
+    await db.execute(
+      `INSERT INTO habits (id, name, frequency, target_per_period, created_at, updated_at)
+       VALUES (?, 'Swim', 'weekly', 2, '2026-12-10T10:00:00.000Z', 'x')`,
+      [habit],
+    );
+    await db.execute(
+      `INSERT INTO habit_logs (id, habit_id, log_date, count, created_at)
+       VALUES (?, ?, '2026-12-08', 1, 'x')`,
+      [log, habit],
+    );
+    await db.execute(
+      `INSERT INTO goals (id, title, target_date, status, created_at, updated_at)
+       VALUES (?, 'Learn Dutch', '2027-06-01', 'abandoned', '2026-12-01T10:00:00.000Z',
+               '2026-12-15T10:00:00.000Z')`,
+      [goal],
+    );
+    await db.execute(
+      `INSERT INTO goal_milestones (id, goal_id, title, created_at, updated_at)
+       VALUES (?, ?, 'Finish A1', 'x', 'x')`,
+      [milestone, goal],
+    );
+    await db.execute(
+      `INSERT INTO calendar_events (id, title, starts_at, ends_at, created_at, updated_at)
+       VALUES (?, 'Dentist', '2026-12-22T09:30:00', '2026-12-22T10:15:00', 'x', 'x')`,
+      [event],
+    );
+    await v3.close();
+
+    const manager = new DatabaseManager(driver);
+    const upgraded = await manager.open(keys.again());
+    // The latest mood of a day becomes the primary mood; the earlier one an observation.
+    expect(
+      await upgraded.query(
+        'SELECT id, entry_date, mood, note FROM mood_entries ORDER BY entry_date',
+      ),
+    ).toEqual([
+      { id: other, entry_date: '2026-12-19', mood: 3, note: '' },
+      { id: moodB, entry_date: '2026-12-20', mood: 4, note: '' },
+    ]);
+    expect(await upgraded.query('SELECT entry_id, mood, note FROM mood_observations')).toEqual([
+      { entry_id: moodB, mood: 2, note: 'Tired' },
+    ]);
+    // Starts on the earliest log, before the habit row was created.
+    expect(
+      await upgraded.query('SELECT schedule_kind, times_per_week, start_date FROM habits'),
+    ).toEqual([{ schedule_kind: 'per-week', times_per_week: 2, start_date: '2026-12-08' }]);
+    expect(await upgraded.query('SELECT habit_id, log_date FROM habit_logs')).toEqual([
+      { habit_id: habit, log_date: '2026-12-08' },
+    ]);
+    expect(await upgraded.query('SELECT kind, status, start_date, archived_at FROM goals')).toEqual(
+      [
+        {
+          kind: 'milestones',
+          status: 'active',
+          start_date: '2026-12-01',
+          archived_at: '2026-12-15T10:00:00.000Z',
+        },
+      ],
+    );
+    expect(await upgraded.query('SELECT goal_id, title FROM goal_milestones')).toEqual([
+      { goal_id: goal, title: 'Finish A1' },
+    ]);
+    expect(
+      await upgraded.query(
+        'SELECT start_date, start_time, end_date, end_time, all_day FROM calendar_events',
+      ),
+    ).toEqual([
+      {
+        start_date: '2026-12-22',
+        start_time: '09:30',
+        end_date: '2026-12-22',
+        end_time: '10:15',
+        all_day: 0,
+      },
+    ]);
+    expect(await upgraded.query('PRAGMA foreign_key_check')).toEqual([]);
+    // Foreign keys point at the renamed tables.
+    expect(await upgraded.query('PRAGMA foreign_key_list(goal_milestones)')).toEqual([
+      expect.objectContaining({ table: 'goals' }),
+    ]);
+    expect(await upgraded.query('PRAGMA foreign_key_list(mood_observations)')).toEqual([
+      expect.objectContaining({ table: 'mood_entries' }),
+    ]);
     await manager.close();
   });
 

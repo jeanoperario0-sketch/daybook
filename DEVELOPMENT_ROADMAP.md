@@ -28,15 +28,14 @@ Tasks with statuses, priorities, categories, due dates, repeating schedules, sea
 history; shopping lists with categories, quantities, prices, budgets, duplication and shopping
 history; tasks and lists in the calendar. Carried over: Android instrumented tests on a device.
 
-## Phase 5: Calendar (proposed)
+## Phase 5: Calendar, Mood, Habits and Goals (complete, awaiting approval)
 
-Week view, events, and tasks by date, added to the month view that already shows journal entries.
+Month, week and day views with events and every dated record from the other modules; daily mood
+with observations, summaries and a trend; habits with four kinds of schedule, runs and progress;
+measurable and milestone goals; dashboard panels for all four. Carried over: Android instrumented
+tests on a device, reminders.
 
-## Phase 6: Mood, Habits and Goals (proposed)
-
-Daily mood log, habit check-ins and streaks, goals with steps and progress.
-
-## Phase 7: Dashboard and release (proposed)
+## Phase 6: Dashboard and release (proposed)
 
 Live dashboard summaries, backup and export, Android release signing, store listing, PWA
 install prompts.

@@ -2,12 +2,14 @@ import type { Migration } from '../migration';
 import { initialSchema } from './001-initial';
 import { journalSchema } from './002-journal';
 import { productivitySchema } from './003-productivity';
+import { trackingSchema } from './004-tracking';
 
 /** Every schema migration, in order. Append new migrations; never edit shipped ones. */
 export const schemaMigrations: readonly Migration[] = [
   initialSchema,
   journalSchema,
   productivitySchema,
+  trackingSchema,
 ];
 
 /** Application tables created by the schema (excluding bookkeeping). */
@@ -25,10 +27,12 @@ export const applicationTables = [
   'grocery_items',
   'grocery_categories',
   'mood_entries',
+  'mood_observations',
   'habits',
   'habit_logs',
   'goals',
   'goal_milestones',
+  'goal_updates',
   'attachments',
   'calendar_events',
   'reminders',

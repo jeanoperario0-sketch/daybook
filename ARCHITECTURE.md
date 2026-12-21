@@ -213,6 +213,38 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
 - **Calendar** reads tasks due in the month, their computed later occurrences, completions and lists
   by shopping day from the two modules. It has no tables of its own for them.
 
+## Calendar, Mood, Habits and Goals
+
+- **Schema 4** (`schema/004-tracking.ts`) rebuilds `mood_entries` with a version, soft delete
+  and a partial unique index (`mood_entries_one_per_day`) so a day has one primary mood, and adds
+  `mood_observations`. It rebuilds `habits` (schedule kind, weekday bitmask with Monday as bit 0,
+  times a week, interval in days, start date, order, version, soft delete) and `habit_logs` (one
+  row per habit and day), `goals` (kind, start, target and current values in thousandths, status,
+  archive time), `goal_milestones` and the new `goal_updates`, and `calendar_events` (start and
+  end dates, optional wall-clock times). Existing rows are carried over; abandoned goals become
+  archived. 29 indexes in total.
+- **Days.** Every record is keyed by a `LocalDate` taken from the device clock. Weeks are ISO weeks.
+  Event times are wall-clock `HH:MM` with no zone, so nothing moves when the clock changes.
+- **Rules in core** (`core/mood.ts`, `habits.ts`, `goals.ts`, `events.ts`) are pure functions:
+  mood summaries; habit schedules, day states (done, missed, off, open, not started), current and
+  longest runs, completion share and week status; goal progress in basis points along the line from
+  start value to target (either direction), milestone share and time elapsed; event validation,
+  the part of an event on a given day and ordering. The services and screens call them; the
+  database stores facts only (ticks, values, milestones), never streaks or percentages.
+- **Repositories** (`mood-repository.ts`, `habit-repository.ts`, `goal-repository.ts`,
+  `event-repository.ts`, contracts in `repositories/src/tracking-repositories.ts`) follow the
+  earlier rules: one transaction per write, idempotent creates, optimistic versions, soft delete
+  with Undo and a purge after the next unlock. A goal's current value is refreshed in the same
+  transaction from its latest update by date.
+- **Services** (`MoodService`, `HabitService`, `GoalService`, `EventService` in `application`)
+  extend `ModuleService`. They refuse moods, ticks and values for days that have not come yet.
+  `HabitService.summaries` joins each habit with its logs and the core rules, so the list, detail
+  page, dashboard and calendar show the same numbers.
+- **Calendar** (`features/src/calendar`): `placeRecords` sorts what the modules return for the
+  dates on screen into one map per kind (tasks due and done, shopping, events, milestones, habit
+  ticks, moods). `layoutDay` places overlapping timed events side by side in the hour grid.
+  Linked records are read live from their modules; the calendar stores only its own events.
+
 ## PWA
 
 - Manifest: `apps/web/src/pwa/manifest.ts` (one source, used by the build and by tests).

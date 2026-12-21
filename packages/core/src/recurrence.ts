@@ -44,6 +44,26 @@ const daysInMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTC
 export const addDays = (date: LocalDate, days: number): LocalDate =>
   fromEpochDay(epochDay(date) + days);
 
+/** ISO weekday of a date: 1 is Monday, 7 is Sunday. Independent of time zones. */
+export const isoWeekday = (date: LocalDate): number => ((((epochDay(date) + 3) % 7) + 7) % 7) + 1;
+
+/** The Monday that starts the ISO week holding the date. */
+export const startOfIsoWeek = (date: LocalDate): LocalDate => addDays(date, 1 - isoWeekday(date));
+
+/** First day of the date's month. */
+export const startOfMonth = (date: LocalDate): LocalDate => `${date.slice(0, 7)}-01` as LocalDate;
+
+/** Last day of the date's month. */
+export const endOfMonth = (date: LocalDate): LocalDate =>
+  addDays(addMonths(startOfMonth(date), 1), -1);
+
+/** Every date from `from` to `to`, inclusive. */
+export const datesBetween = (from: LocalDate, to: LocalDate): LocalDate[] => {
+  const result: LocalDate[] = [];
+  for (let day = epochDay(from); day <= epochDay(to); day += 1) result.push(fromEpochDay(day));
+  return result;
+};
+
 /** Days from `from` to `to` (negative when `to` is earlier). */
 export const daysBetween = (from: LocalDate, to: LocalDate): number =>
   epochDay(to) - epochDay(from);

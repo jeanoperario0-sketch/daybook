@@ -131,6 +131,10 @@ one tab open the database, so two tabs cannot overwrite each other's image.
 - Tasks, completion history, grocery lists, items, prices and budgets live only in the encrypted
   database, with the same soft delete and purge on the next unlock. Nothing about them is kept in
   `localStorage` or anywhere else outside it.
+- Moods and observations, habits and their ticks, goals, values and milestones, and calendar events
+  (schema 4) also live only in the encrypted database, with the same soft delete and purge. Moods
+  are sensitive: the dashboard and calendar show them only while Daybook is unlocked, and the app
+  adds nothing to notifications, the page title or the service-worker cache.
 
 ### No plaintext fallback
 

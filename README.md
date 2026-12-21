@@ -5,9 +5,10 @@ calendar, mood tracker, habits and goals in one app. It runs in the browser, ins
 Progressive Web App (PWA), and ships to Android through Capacitor. There is no backend: data
 stays on the device.
 
-> **Status:** Phase 4 (To-Do and Groceries) is complete. Data is stored
-> encrypted behind a PIN, with a recovery key. The journal, tasks and grocery lists work offline and
-> show in the calendar; mood, habits and goals are still placeholder pages. See
+> **Status:** Phase 5 (Calendar, Mood Tracker, Habits and Goals) is complete and awaiting approval.
+> Data is stored encrypted behind a PIN, with a recovery key. Every area works offline: journal,
+> tasks, grocery lists, calendar events, moods, habits and goals, with a dashboard that summarises
+> today. See
 > [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 ## Requirements

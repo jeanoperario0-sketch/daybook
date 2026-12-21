@@ -1,4 +1,12 @@
-import type { GroceryService, JournalService, TodoService } from '@daybook/application';
+import type {
+  EventService,
+  GoalService,
+  GroceryService,
+  HabitService,
+  JournalService,
+  MoodService,
+  TodoService,
+} from '@daybook/application';
 import { useCallback, useEffect, useState, useSyncExternalStore, type DependencyList } from 'react';
 import { useServices } from './services-context';
 
@@ -25,6 +33,22 @@ export function useGroceries(): GroceryService {
   return useServices().app.groceries;
 }
 
+export function useMoods(): MoodService {
+  return useServices().app.moods;
+}
+
+export function useHabits(): HabitService {
+  return useServices().app.habits;
+}
+
+export function useGoals(): GoalService {
+  return useServices().app.goals;
+}
+
+export function useEvents(): EventService {
+  return useServices().app.events;
+}
+
 const sameInputs = (a: DependencyList, b: DependencyList) =>
   a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
 
@@ -34,22 +58,25 @@ interface Settled<T> {
   readonly data: T | undefined;
 }
 
-/** Sum of the sources' revisions: changes whenever either of them writes. */
-function useRevision(first: ChangeSource, second?: ChangeSource): number {
+/** Up to eight sources a screen can follow at once (the calendar reads most modules). */
+export type ChangeSources = readonly [ChangeSource, ...ChangeSource[]];
+
+/** Sum of the sources' revisions: changes whenever any of them writes. */
+function useRevision(sources: ChangeSources): number {
+  // Sources are long-lived services; spreading them into fixed slots keeps the callbacks stable.
+  const [a, b, c, d, e, f, g, h] = sources;
   const subscribe = useCallback(
     (listener: () => void) => {
-      const stopFirst = first.subscribe(listener);
-      const stopSecond = second?.subscribe(listener);
+      const stops = [a, b, c, d, e, f, g, h].map((source) => source?.subscribe(listener));
       return () => {
-        stopFirst();
-        stopSecond?.();
+        for (const stop of stops) stop?.();
       };
     },
-    [first, second],
+    [a, b, c, d, e, f, g, h],
   );
   const read = useCallback(
-    () => first.getRevision() + (second?.getRevision() ?? 0),
-    [first, second],
+    () => [a, b, c, d, e, f, g, h].reduce((sum, source) => sum + (source?.getRevision() ?? 0), 0),
+    [a, b, c, d, e, f, g, h],
   );
   return useSyncExternalStore(subscribe, read);
 }
@@ -59,11 +86,11 @@ function useRevision(first: ChangeSource, second?: ChangeSource): number {
  * previous data while reloading, so lists do not flash.
  */
 export function useLiveQuery<T>(
-  sources: readonly [ChangeSource] | readonly [ChangeSource, ChangeSource],
+  sources: ChangeSources,
   load: () => Promise<T>,
   deps: DependencyList,
 ): QueryState<T> & { readonly retry: () => void } {
-  const revision = useRevision(sources[0], sources[1]);
+  const revision = useRevision(sources);
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<Settled<T> | null>(null);
   const inputs = [...sources, revision, attempt, ...deps];

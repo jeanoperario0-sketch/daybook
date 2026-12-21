@@ -7,3 +7,7 @@ export * from './journal/editor-session';
 export * from './service-base';
 export * from './todo/todo-service';
 export * from './groceries/grocery-service';
+export * from './mood/mood-service';
+export * from './habits/habit-service';
+export * from './goals/goal-service';
+export * from './calendar/event-service';

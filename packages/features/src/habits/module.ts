@@ -10,4 +10,9 @@ export const habitsModule: FeatureModule = {
   group: 'tracking',
   mobileTab: false,
   loadPage: () => import('./HabitsPage'),
+  pages: [
+    { path: 'new', loadPage: () => import('./HabitEditorPage') },
+    { path: ':habitId', loadPage: () => import('./HabitDetailPage') },
+    { path: ':habitId/edit', loadPage: () => import('./HabitEditorPage') },
+  ],
 };

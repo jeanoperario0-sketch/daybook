@@ -10,4 +10,9 @@ export const goalsModule: FeatureModule = {
   group: 'tracking',
   mobileTab: false,
   loadPage: () => import('./GoalsPage'),
+  pages: [
+    { path: 'new', loadPage: () => import('./GoalEditorPage') },
+    { path: ':goalId', loadPage: () => import('./GoalDetailPage') },
+    { path: ':goalId/edit', loadPage: () => import('./GoalEditorPage') },
+  ],
 };
