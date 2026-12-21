@@ -18,3 +18,46 @@
   transform-origin: top;
   animation: ribbon-drop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
+
+/*
+ * Journal text: the writing face at reading size, generous leading, a
+ * comfortable measure. Shared by the editor's preview and the reading views.
+ */
+@utility journal-prose {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  max-width: 68ch;
+
+  & > * + * {
+    margin-top: 0.9em;
+  }
+  & h2 {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    line-height: 1.25;
+    margin-top: 1.4em;
+  }
+  & h3,
+  & h4 {
+    font-weight: 700;
+    font-size: 1.125rem;
+    margin-top: 1.2em;
+  }
+  & ul {
+    list-style: disc;
+    padding-left: 1.4em;
+  }
+  & ol {
+    list-style: decimal;
+    padding-left: 1.6em;
+  }
+  & li + li {
+    margin-top: 0.25em;
+  }
+  & blockquote {
+    border-left: 3px solid var(--primary);
+    padding-left: 1em;
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+}

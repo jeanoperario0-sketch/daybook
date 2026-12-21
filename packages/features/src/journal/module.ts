@@ -9,5 +9,10 @@ export const journalModule: FeatureModule = {
   icon: NotebookPen,
   group: 'days',
   mobileTab: true,
-  loadPage: () => import('./JournalPage'),
+  loadPage: () => import('./JournalHomePage'),
+  pages: [
+    { path: 'entries', loadPage: () => import('./JournalEntriesPage') },
+    { path: 'new', loadPage: () => import('./JournalNewEntryPage'), immersive: true },
+    { path: ':entryId', loadPage: () => import('./JournalEditorPage'), immersive: true },
+  ],
 };

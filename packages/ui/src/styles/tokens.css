@@ -9,7 +9,11 @@
  * Import this file after `@import "tailwindcss"` in the app stylesheet.
  */
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/*
+ * Theme: <html data-theme="light|dark">, set before first paint from the
+ * Appearance setting (System follows prefers-color-scheme). See apps/web/index.html.
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 :root {
   /* Palette */
@@ -41,6 +45,9 @@
   --accent: #e4e9e5;
   --accent-foreground: var(--ink);
   --destructive: var(--alert);
+  --destructive-foreground: #ffffff;
+  /* Search matches in text: a pale wash of the ribbon. */
+  --highlight: #f5dce7;
   --border: var(--rule);
   --input: var(--rule);
   --ring: var(--ribbon);
@@ -54,25 +61,25 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #121819;
-    --leaf: #192123;
-    --ink: #e3e9e6;
-    --ink-soft: #93a09d;
-    --rule: #2a3436;
-    --bookcloth: #0e2427;
-    --ribbon: #d9668f;
-    --ribbon-bright: #e88aac;
-    --alert: #f2827a;
+:root[data-theme='dark'] {
+  --paper: #121819;
+  --leaf: #192123;
+  --ink: #e3e9e6;
+  --ink-soft: #93a09d;
+  --rule: #2a3436;
+  --bookcloth: #0e2427;
+  --ribbon: #d9668f;
+  --ribbon-bright: #e88aac;
+  --alert: #f2827a;
 
-    --primary-foreground: #1a0d13;
-    --secondary: #222c2e;
-    --muted: #1e2729;
-    --accent: #222c2e;
+  --primary-foreground: #1a0d13;
+  --destructive-foreground: #1f0a08;
+  --highlight: #4b2536;
+  --secondary: #222c2e;
+  --muted: #1e2729;
+  --accent: #222c2e;
 
-    color-scheme: dark;
-  }
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -91,6 +98,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-highlight: var(--highlight);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

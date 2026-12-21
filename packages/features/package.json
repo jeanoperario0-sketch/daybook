@@ -14,6 +14,7 @@
   "dependencies": {
     "@daybook/application": "workspace:^",
     "@daybook/core": "workspace:^",
+    "@daybook/repositories": "workspace:^",
     "@daybook/security": "workspace:^",
     "@daybook/ui": "workspace:^",
     "lucide-react": "^1.94.0",
@@ -21,6 +22,8 @@
     "react-router": "^8.5.5"
   },
   "devDependencies": {
-    "@types/react": "^19.3.4"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "^19.3.1"
   }
 }

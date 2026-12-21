@@ -14,7 +14,7 @@ import { Serializer } from '../serializer';
 import { splitSqlStatements } from '../sql-split';
 
 /** Blobs cross the Capacitor bridge (JSON) as `{ "$base64": "…" }`. */
-type WireValue = string | number | null | { $base64: string };
+export type WireValue = string | number | null | { $base64: string };
 
 /** Bridge to `DaybookDatabasePlugin.java` (SQLCipher for Android). */
 export interface DaybookDatabasePlugin {

@@ -58,7 +58,7 @@ export async function renderApp(initialPath = '/', { start = 'unlocked' as Start
     </AppProvider>,
   );
   await screen.findByRole('main');
-  return { ...view, router, lock, security, recoveryKey };
+  return { ...view, router, lock, services: environment.services, security, recoveryKey };
 }
 
 const withSecureScreen = (support: ReturnType<ReturnType<typeof createTestSecurity>['support']>) =>

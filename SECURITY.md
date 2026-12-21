@@ -118,6 +118,17 @@ rest as one encrypted image:
 Plaintext never reaches IndexedDB, OPFS or `localStorage`. A Web Lock (`navigator.locks`) lets only
 one tab open the database, so two tabs cannot overwrite each other's image.
 
+### Journal search index and deleted entries
+
+- The full-text index (`journal_search`) is an ordinary table inside the encrypted database, on both
+  platforms. `JournalSearchTest` (Android, compiled) checks that indexed words do not appear in the
+  SQLCipher file.
+- Deleting an entry hides it at once and lets the person undo. The row stays, encrypted, until the
+  next unlock, when it is purged with `DELETE`. SQLite may keep freed pages until they are reused;
+  they are inside the encrypted file on both platforms (on the web the whole image is rewritten).
+- The theme choice (`daybook:appearance`) is the only new item outside the encrypted database. It
+  holds "system", "light" or "dark" and nothing else.
+
 ### No plaintext fallback
 
 If a platform lacks what encryption needs, Daybook does not start; it never falls back to
@@ -162,7 +173,8 @@ the missing capability. iOS is reported as unsupported.
    image. Cost grows with database size; attachments must not be stored inline (see risk 5).
 3. **Web: one tab at a time.** A second tab shows "Daybook is open in another tab."
 4. **Web: Web Locks are required.** Browsers without `navigator.locks` cannot run Daybook.
-5. **Android: instrumented tests not run.** `EncryptedDatabaseTest` and `KeystoreSealerTest` compile
+5. **Android: instrumented tests not run.** `EncryptedDatabaseTest`, `KeystoreSealerTest` and
+   `JournalSearchTest` compile
    (`assembleDebugAndroidTest`) but have not run on a device or emulator. Run
    `./gradlew connectedDebugAndroidTest` with a device attached.
 6. **Android: StrongBox varies by device.** Devices without StrongBox use the TEE; a device with only

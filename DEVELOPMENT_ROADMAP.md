@@ -10,15 +10,17 @@ application shell with placeholder pages for all nine areas, layered packages, C
 Android project, PWA manifest and service worker, platform detection and adapters, Vitest,
 Testing Library and Playwright smoke tests, documentation.
 
-## Phase 2: Database and security foundation (complete, awaiting approval)
+## Phase 2: Database and security foundation (complete)
 
 Encrypted SQLite on web (WASM, encrypted image) and Android (SQLCipher), versioned schema for all
 areas, PIN with throttling, envelope encryption, recovery key, lock screen and auto-lock. Carried
-over: running the Android instrumented tests on a device; appearance settings.
+over: running the Android instrumented tests on a device.
 
-## Phase 3: Journal (proposed)
+## Phase 3: Journal (complete, awaiting approval)
 
-Dated entries, editor, browsing past entries, search.
+Journal home, editor with autosave and drafts, categories, tags and favorites, full-text search with
+filters, journal activity in the calendar, light and dark themes. Carried over: running the Android
+instrumented tests on a device.
 
 ## Phase 4: To-Do and Groceries (proposed)
 
@@ -26,7 +28,7 @@ Tasks with due dates, completion and overdue view; shopping list with reusable i
 
 ## Phase 5: Calendar (proposed)
 
-Week and month views that collect journal entries, tasks and events by date.
+Week view, events, and tasks by date, added to the month view that already shows journal entries.
 
 ## Phase 6: Mood, Habits and Goals (proposed)
 

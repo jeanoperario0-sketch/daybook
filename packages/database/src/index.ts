@@ -5,3 +5,4 @@ export * from './serializer';
 export * from './settings-repository';
 export * from './schema';
 export * from './sql-split';
+export * from './journal-repository';

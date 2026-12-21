@@ -7,6 +7,8 @@ import {
   type PlatformInfo,
 } from '@daybook/platform';
 import type { AppEnvironment } from './app-environment-context';
+import { createAppearanceControl } from './appearance';
+import type { AppearanceControl } from '@daybook/features';
 
 const lockSupport = (adapters: PlatformAdapters): LockServiceSupport =>
   adapters.security.supported
@@ -20,7 +22,10 @@ const lockSupport = (adapters: PlatformAdapters): LockServiceSupport =>
     : { supported: false, reason: adapters.security.reason };
 
 /** Builds services from platform adapters. Exported for tests, which pass their own adapters. */
-export const assembleEnvironment = (adapters: PlatformAdapters): AppEnvironment => {
+export const assembleEnvironment = (
+  adapters: PlatformAdapters,
+  appearance: AppearanceControl = createAppearanceControl(),
+): AppEnvironment => {
   const services = createApplicationServices({
     clock: systemClock,
     security: lockSupport(adapters),
@@ -30,6 +35,7 @@ export const assembleEnvironment = (adapters: PlatformAdapters): AppEnvironment 
     adapters,
     features: {
       app: services,
+      appearance,
       setSecureScreen: adapters.security.supported
         ? adapters.security.adapters.setSecureScreen
         : async () => undefined,

@@ -1,4 +1,3 @@
-import { argon2id } from 'hash-wasm';
 import { fromBase64, randomBytes, toBase64, utf8, zeroize, type Bytes } from './bytes';
 
 /** Argon2id cost parameters, stored with the vault so they can be raised later. */
@@ -43,6 +42,8 @@ export const meetsMinimum = (params: Argon2idParams, minimum: Argon2idParams): b
  * encrypts the database, and nothing derived from the PIN is stored.
  */
 export const derivePinKek = async (pin: string, record: PinKdfRecord): Promise<CryptoKey> => {
+  // Loaded on first use: Argon2id is needed only to set up or unlock, not to show the app.
+  const { argon2id } = await import('hash-wasm');
   const pinBytes = utf8(pin);
   const stretched = (await argon2id({
     password: pinBytes,

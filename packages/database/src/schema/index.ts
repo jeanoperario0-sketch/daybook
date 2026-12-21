@@ -1,8 +1,9 @@
 import type { Migration } from '../migration';
 import { initialSchema } from './001-initial';
+import { journalSchema } from './002-journal';
 
 /** Every schema migration, in order. Append new migrations; never edit shipped ones. */
-export const schemaMigrations: readonly Migration[] = [initialSchema];
+export const schemaMigrations: readonly Migration[] = [initialSchema, journalSchema];
 
 /** Application tables created by the schema (excluding bookkeeping). */
 export const applicationTables = [
@@ -11,6 +12,7 @@ export const applicationTables = [
   'journal_entries',
   'journal_tags',
   'journal_entry_tags',
+  'journal_categories',
   'todos',
   'todo_categories',
   'grocery_lists',

@@ -1,7 +1,9 @@
 import { systemClock } from '@daybook/core';
 import { featureForPath } from '@daybook/features';
 import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Outlet, useLocation, useMatches } from 'react-router';
+import { cn } from '@daybook/ui';
+import type { RouteHandle } from '../routes';
 import { MobileTabBar } from './MobileTabBar';
 import { MobileTopBar } from './MobileTopBar';
 import { RouteFallback } from './RouteFallback';
@@ -28,6 +30,14 @@ export function AppShell() {
   const main = useRef<HTMLElement>(null);
   const today = useMemo(() => systemClock.now(), []);
   useRouteAnnouncements(main);
+  const immersive = useMatches().some(
+    (match) => (match.handle as RouteHandle | undefined)?.immersive,
+  );
+  // Read by overlays mounted outside the shell, such as the toast region.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-immersive', immersive);
+    return () => document.documentElement.removeAttribute('data-immersive');
+  }, [immersive]);
 
   return (
     <div className="min-h-dvh">
@@ -38,18 +48,23 @@ export function AppShell() {
         Skip to content
       </a>
       <Sidebar />
-      <MobileTopBar today={today} />
+      {!immersive && <MobileTopBar today={today} />}
       <main
         id="main"
         ref={main}
         tabIndex={-1}
-        className="px-5 pt-8 pb-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom)+2rem)] outline-none md:pt-14 md:pr-10 md:pb-14 md:pl-[calc(var(--spacing-sidebar)+2.5rem)]"
+        className={cn(
+          'px-5 outline-none md:pt-14 md:pr-10 md:pb-14 md:pl-[calc(var(--spacing-sidebar)+2.5rem)]',
+          immersive
+            ? 'pt-[env(safe-area-inset-top)] pb-0'
+            : 'pt-8 pb-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom)+2rem)]',
+        )}
       >
         <Suspense fallback={<RouteFallback />}>
           <Outlet />
         </Suspense>
       </main>
-      <MobileTabBar />
+      {!immersive && <MobileTabBar />}
     </div>
   );
 }

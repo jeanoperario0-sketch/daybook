@@ -34,10 +34,11 @@ describe('feature registry', () => {
     expect(featuresInGroup('system').map((module) => module.id)).toEqual(['settings']);
   });
 
-  it('loads every page lazily', async () => {
+  // The first import transforms each page's whole module graph, which is slow on a cold cache.
+  it('loads every page and sub-page lazily', { timeout: 60_000 }, async () => {
     for (const module of featureModules) {
-      const page = await module.loadPage();
-      expect(typeof page.default).toBe('function');
+      const loaders = [module.loadPage, ...(module.pages ?? []).map((page) => page.loadPage)];
+      for (const load of loaders) expect(typeof (await load()).default).toBe('function');
     }
   });
 });

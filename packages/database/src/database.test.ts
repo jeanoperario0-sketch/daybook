@@ -40,6 +40,9 @@ describe('schema', () => {
   });
 });
 
+const LATEST = schemaMigrations.length;
+const NEXT = LATEST + 1;
+
 describe('web SQLite WASM database', () => {
   it('creates every table, index and the migration record', async () => {
     const { driver } = setup();
@@ -55,6 +58,8 @@ describe('web SQLite WASM database', () => {
     expect(indexes.map((row) => row.name)).toEqual(
       expect.arrayContaining([
         'journal_entries_by_date',
+        'journal_entries_favorites',
+        'journal_entries_by_category',
         'todos_open_by_due',
         'grocery_items_by_list',
         'habit_logs_by_date',
@@ -62,9 +67,12 @@ describe('web SQLite WASM database', () => {
         'calendar_events_by_start',
       ]),
     );
-    expect(indexes).toHaveLength(14);
-    expect(await db.query('SELECT version FROM schema_migrations')).toEqual([{ version: 1 }]);
-    expect(await db.query('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    expect(indexes).toHaveLength(17);
+    expect(tables).toContain('journal_search');
+    expect(await db.query('SELECT version FROM schema_migrations ORDER BY version')).toEqual(
+      schemaMigrations.map((migration) => ({ version: migration.version })),
+    );
+    expect(await db.query('PRAGMA user_version')).toEqual([{ user_version: LATEST }]);
     await manager.close();
   });
 
@@ -209,14 +217,14 @@ describe('web SQLite WASM database', () => {
     await v1.close();
 
     const v2: Migration = {
-      version: 2,
+      version: NEXT,
       description: 'Add journal entry word count',
       sql: 'ALTER TABLE journal_entries ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0;',
     };
     const upgraded = await new DatabaseManager(driver, [...schemaMigrations, v2]).open(
       keys.again(),
     );
-    expect(await upgraded.query('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
+    expect(await upgraded.query('PRAGMA user_version')).toEqual([{ user_version: NEXT }]);
     expect(
       (await upgraded.query<{ name: string }>('PRAGMA table_info(journal_entries)')).map(
         (c) => c.name,
@@ -228,12 +236,39 @@ describe('web SQLite WASM database', () => {
     await upgraded.close();
   });
 
+  it('upgrades a version 1 database to the journal schema and indexes existing entries', async () => {
+    const { driver } = setup();
+    const keys = keyPair();
+    const v1 = new DatabaseManager(driver, schemaMigrations.slice(0, 1));
+    const db = await v1.open(keys.first);
+    await db.execute(
+      "INSERT INTO journal_entries (id, entry_date, title, body, created_at, updated_at) VALUES ('6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f50', '2026-12-01', 'Harbour walk', 'Gulls over the water', 'x', 'x')",
+    );
+    await v1.close();
+
+    const manager = new DatabaseManager(driver);
+    const upgraded = await manager.open(keys.again());
+    expect(
+      await upgraded.query(
+        'SELECT title, status, is_favorite, version, deleted_at FROM journal_entries',
+      ),
+    ).toEqual([
+      { title: 'Harbour walk', status: 'saved', is_favorite: 0, version: 1, deleted_at: null },
+    ]);
+    expect(
+      await upgraded.query(
+        "SELECT entry_id FROM journal_search WHERE journal_search MATCH 'gull*'",
+      ),
+    ).toEqual([{ entry_id: '6f1c2a7e-3b4d-4c5e-8f9a-0b1c2d3e4f50' }]);
+    await manager.close();
+  });
+
   it('rolls back a failing migration and leaves the version unchanged', async () => {
     const { driver } = setup();
     const keys = keyPair();
     await (await new DatabaseManager(driver).open(keys.first)).close();
     const broken: Migration = {
-      version: 2,
+      version: NEXT,
       description: 'broken',
       sql: 'CREATE TABLE ok_table (x INTEGER); NOT VALID SQL;',
     };
@@ -242,7 +277,7 @@ describe('web SQLite WASM database', () => {
     ).rejects.toThrow();
     const manager = new DatabaseManager(driver);
     const db = await manager.open(keys.again());
-    expect(await db.query('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    expect(await db.query('PRAGMA user_version')).toEqual([{ user_version: LATEST }]);
     expect(await db.query("SELECT name FROM sqlite_schema WHERE name = 'ok_table'")).toEqual([]);
     await manager.close();
   });
@@ -251,7 +286,7 @@ describe('web SQLite WASM database', () => {
     const { driver } = setup();
     const keys = keyPair();
     const v2: Migration = {
-      version: 2,
+      version: NEXT,
       description: 'future',
       sql: 'CREATE TABLE future (x INTEGER);',
     };

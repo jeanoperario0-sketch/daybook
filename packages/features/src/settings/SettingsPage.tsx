@@ -1,11 +1,20 @@
 import { AUTO_LOCK_CHOICES, type PinChangeOutcome } from '@daybook/application';
 import { validatePin } from '@daybook/security';
 import { Button, Card } from '@daybook/ui';
-import { KeyRound, Lock, ShieldCheck, Timer, type LucideIcon } from 'lucide-react';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  KeyRound,
+  Lock,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Timer,
+  type LucideIcon,
+} from 'lucide-react';
+import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { formatWait, pinProblemMessage } from '../security/messages';
 import { useRequestNewRecoveryKey } from '../security/SecurityGate';
-import { useLockSnapshot, useServices } from '../shared/services-context';
+import { useLockSnapshot, useServices, type Appearance } from '../shared/services-context';
 import { settingsModule } from './module';
 
 function Row({
@@ -120,6 +129,41 @@ function ChangePinForm({ onDone }: { onDone: (message: string) => void }) {
   );
 }
 
+const APPEARANCES: readonly { value: Appearance; label: string; icon: LucideIcon }[] = [
+  { value: 'system', label: 'Match device', icon: Monitor },
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+];
+
+function AppearancePicker() {
+  const { appearance } = useServices();
+  const current = useSyncExternalStore(appearance.subscribe, appearance.get);
+  return (
+    <fieldset>
+      <legend className="sr-only">Theme</legend>
+      <div className="inline-flex rounded-lg border bg-card p-1">
+        {APPEARANCES.map(({ value, label, icon: Icon }) => (
+          <label
+            key={value}
+            className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-ring"
+          >
+            <input
+              type="radio"
+              name="appearance"
+              value={value}
+              checked={current === value}
+              onChange={() => appearance.set(value)}
+              className="sr-only"
+            />
+            <Icon className="size-4" aria-hidden />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export default function SettingsPage() {
   const { lock } = useServices().app;
   const snapshot = useLockSnapshot();
@@ -219,11 +263,22 @@ export default function SettingsPage() {
       </Card>
 
       <h2 className="mt-10 mb-3 font-mono text-xs tracking-widest text-muted-foreground uppercase">
+        Appearance
+      </h2>
+      <Card>
+        <Row
+          icon={Sun}
+          title="Theme"
+          description="Light, dark, or the same as your device. Applies on this device, including the lock screen."
+        >
+          <AppearancePicker />
+        </Row>
+      </Card>
+
+      <h2 className="mt-10 mb-3 font-mono text-xs tracking-widest text-muted-foreground uppercase">
         Coming later
       </h2>
-      <Card className="p-5 text-muted-foreground">
-        Appearance and data export arrive in a later release.
-      </Card>
+      <Card className="p-5 text-muted-foreground">Data export arrives in a later release.</Card>
     </div>
   );
 }

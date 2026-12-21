@@ -67,6 +67,8 @@ export type LockServiceSupport =
     }
   | { readonly supported: false; readonly reason: string };
 
+const BEFORE_LOCK_TIMEOUT_MS = 3000;
+
 const NO_ATTEMPTS: PinAttemptInfo = { failures: 0, attemptsRemaining: 5, retryAt: null };
 
 /**
@@ -78,7 +80,10 @@ export class AppLockService {
   readonly #support: LockServiceSupport;
   readonly #clock: Clock;
   readonly #listeners = new Set<() => void>();
+  readonly #lockHooks = new Set<() => Promise<unknown>>();
+  readonly #unlockHooks = new Set<() => Promise<unknown>>();
   #snapshot: LockSnapshot;
+  #locking = false;
 
   constructor(support: LockServiceSupport, clock: Clock = systemClock) {
     this.#support = support;
@@ -127,6 +132,21 @@ export class AppLockService {
           : 'Daybook cannot open your data.',
     });
     throw error;
+  }
+
+  /**
+   * Runs before the database closes on every lock, so open editors can save.
+   * Each hook gets up to BEFORE_LOCK_TIMEOUT_MS; locking never waits longer.
+   */
+  addBeforeLock(hook: () => Promise<unknown>): () => void {
+    this.#lockHooks.add(hook);
+    return () => this.#lockHooks.delete(hook);
+  }
+
+  /** Runs after every unlock, once the database is open (for example, purging deleted entries). */
+  addAfterUnlock(hook: () => Promise<unknown>): () => void {
+    this.#unlockHooks.add(hook);
+    return () => this.#unlockHooks.delete(hook);
   }
 
   // --- Lifecycle -----------------------------------------------------------
@@ -216,6 +236,20 @@ export class AppLockService {
 
   /** Closes the database and returns to the lock screen. Safe to call when already locked. */
   async lock(reason: LockReason = 'manual'): Promise<void> {
+    if (this.#snapshot.status !== 'unlocked' || this.#locking) return;
+    this.#locking = true;
+    try {
+      await Promise.allSettled(
+        [...this.#lockHooks].map((hook) =>
+          Promise.race([
+            hook(),
+            new Promise((resolve) => setTimeout(resolve, BEFORE_LOCK_TIMEOUT_MS)),
+          ]),
+        ),
+      );
+    } finally {
+      this.#locking = false;
+    }
     if (this.#snapshot.status !== 'unlocked') return;
     this.#set({ status: 'locked', lockReason: reason });
     await this.#adapters().database.close();
@@ -257,6 +291,8 @@ export class AppLockService {
       recoveryKeyVerified: verified,
       pinAttempts: NO_ATTEMPTS,
     });
+    // Housekeeping must never keep the person out, so failures are ignored here.
+    await Promise.allSettled([...this.#unlockHooks].map((hook) => hook()));
   }
 
   async #refreshAttempts() {

@@ -11,3 +11,13 @@ export {
   SheetTrigger,
 } from './components/sheet';
 export { Separator } from './components/separator';
+export {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from './components/alert-dialog';

@@ -43,4 +43,14 @@ export interface FeatureModule {
   readonly mobileTab: boolean;
   /** Lazy page loader, so each area is its own bundle chunk. */
   readonly loadPage: () => Promise<{ default: ComponentType }>;
+  /** Further pages under the area's path, such as `entries` or `:entryId`. */
+  readonly pages?: readonly FeaturePage[];
+}
+
+export interface FeaturePage {
+  /** Path relative to the module path. */
+  readonly path: string;
+  readonly loadPage: () => Promise<{ default: ComponentType }>;
+  /** Full-screen on phones: the bottom tab bar and top bar step aside (used by the editor). */
+  readonly immersive?: boolean;
 }

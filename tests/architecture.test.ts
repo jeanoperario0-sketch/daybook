@@ -33,10 +33,12 @@ const allowed: Record<string, readonly string[]> = {
     '@daybook/database',
   ],
   '@daybook/ui': [],
-  // Features read lock state through application; security is used only for PIN validation and recovery-key formatting.
+  // Features read lock state and journal data through application. They use repositories for
+  // query and result types only, and security only for PIN validation and recovery-key formatting.
   '@daybook/features': [
     '@daybook/core',
     '@daybook/application',
+    '@daybook/repositories',
     '@daybook/security',
     '@daybook/ui',
   ],

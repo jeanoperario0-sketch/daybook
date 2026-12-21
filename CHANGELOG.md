@@ -8,6 +8,18 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 3 journal: home with today, recent entries, totals, favorites, drafts and monthly activity;
+  editor with title, date, category, tags, favorite, structured text, preview, autosave, drafts,
+  delete with Undo and protection against leaving with unsaved changes.
+- Journal search with full-text matching (FTS5), date, category, tag and favorites filters and
+  sorting; calendar month view showing journal activity and the entries for a selected day.
+- Schema version 2: journal categories, favorites, drafts, versions, soft delete and the search
+  index.
+- Appearance setting (match device, light, dark), notices with Undo, confirmation dialogs, shared
+  loading, empty and error states.
+- Lock hooks that let open editors save before the database closes.
+- Android `JournalSearchTest` and a SQLite stand-in for the Android plugin, so the repository tests
+  also run through the native bridge.
 - Phase 2 security: envelope encryption with a random data key wrapped by an Argon2id PIN key
   and a recovery key, sealed by a device key (Android Keystore or a non-extractable Web Crypto key).
 - Six-digit PIN setup, verification, change and escalating throttling; the app always starts locked,
@@ -25,12 +37,18 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Changed
 
+- Dark mode follows the appearance setting through `<html data-theme>` instead of the media query
+  alone.
+- Argon2id (`hash-wasm`) loads on first use instead of with the main bundle.
+- `@daybook/features` may import types from `@daybook/repositories`.
+- Journal and Calendar are no longer placeholders.
 - The security, database, platform and application packages now hold implementations, not only
   contracts; package boundaries updated in ARCHITECTURE.md.
 - Settings is no longer a placeholder.
 
 ### Removed
 
+- The journal placeholder page.
 - Phase 1 placeholder contracts `CipherService`, `KeyDerivation` and `SecretStore`.
 
 - Phase 1 foundation: pnpm workspace with `apps/web` and nine packages (`core`,

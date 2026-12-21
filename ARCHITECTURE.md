@@ -38,21 +38,22 @@ and Vitest compile them. Nothing is pre-built.
    │
    ├──▶ features ──▶ application ──▶ database ──▶ security ──▶ storage ──▶ core
    │       │   └──▶ ui      └──▶ repositories ──▶ core
+   │       ├──▶ repositories (query and result types)
    │       └──▶ security (PIN rules, recovery-key format)
    └──▶ platform ──▶ database, security, storage, core
 ```
 
 | Package | Role | May depend on (workspace) |
 | --- | --- | --- |
-| `@daybook/core` | Domain primitives: `Result`, branded `EntityId`, `LocalDate`, `Clock`, `DomainError`. No framework, platform or browser APIs. | none |
-| `@daybook/repositories` | Persistence contracts: `Repository<T>`, `UnitOfWork`, `RepositoryError`. | core |
-| `@daybook/application` | `UseCase` contract, `createApplicationServices`, `AppLockService` (lock state, PIN, recovery, database access) and `AutoLockTimer`. The only code that receives a data key. | core, repositories, security, database (storage in test helpers) |
-| `@daybook/database` | Driver contract, `DatabaseManager` (open, foreign keys, integrity checks, migrations, close), schema migrations, the web SQLite WASM driver (`./web`) and the Android SQLCipher bridge (`./native`). | core, repositories, security, storage |
+| `@daybook/core` | Domain primitives: `Result`, branded `EntityId`, `LocalDate`, `Clock`, `DomainError`; journal entry types, limits and text helpers. No framework, platform or browser APIs. | none |
+| `@daybook/repositories` | Persistence contracts: `Repository<T>`, `UnitOfWork`, `RepositoryError`, `JournalRepository` and its query types. | core |
+| `@daybook/application` | `UseCase` contract, `createApplicationServices`, `AppLockService` (lock state, PIN, recovery, database access, lock hooks), `AutoLockTimer`, `JournalService` and `EditorSession`. The only code that receives a data key. | core, repositories, security, database (storage in test helpers) |
+| `@daybook/database` | Driver contract, `DatabaseManager` (open, foreign keys, integrity checks, migrations, close), schema migrations, the SQL journal repository, the web SQLite WASM driver (`./web`), the Android SQLCipher bridge (`./native`) and test drivers (`./testing`). | core, repositories, security, storage |
 | `@daybook/security` | `KeyVault` (envelope encryption, PIN and recovery wraps, throttling), `DataKey`, Argon2id PIN KDF, recovery-key format, PIN policy, AES-GCM helpers, web device key. See [SECURITY.md](SECURITY.md). | core, storage |
 | `@daybook/storage` | `KeyValueStore` for small preferences, and `IdbStore`, a minimal IndexedDB record store used for ciphertext. Not for plaintext personal records. | core |
 | `@daybook/platform` | Platform detection and `createPlatformAdapters`, which picks the preference store and the security stack (vault, device key, database driver) per platform, or reports why encrypted storage is unavailable. | core, storage, security, database |
 | `@daybook/ui` | Design tokens (`tokens.css`), `cn`, shadcn/ui components. No domain knowledge. | none |
-| `@daybook/features` | Feature modules, the services context, and the security UI (`SecurityGate`, lock screen, setup, recovery). | core, application, security, ui |
+| `@daybook/features` | Feature modules, the services context, shared states and toasts, the security UI (`SecurityGate`, lock screen, setup, recovery). Uses repositories for types only. | core, application, repositories, security, ui |
 | `@daybook/web` | Application shell. Builds routes and navigation from the feature registry. | any |
 
 `tests/architecture.test.ts` enforces this table against both `package.json` dependencies and
@@ -73,14 +74,21 @@ export const journalModule: FeatureModule = {
   icon: NotebookPen,
   group: 'days',        // sidebar section: days | lists | tracking | system
   mobileTab: true,      // bottom tab bar, or under "More"
-  loadPage: () => import('./JournalPage'),
+  loadPage: () => import('./JournalHomePage'),
+  pages: [              // more routes under the area's path
+    { path: 'entries', loadPage: () => import('./JournalEntriesPage') },
+    { path: 'new', loadPage: () => import('./JournalNewEntryPage'), immersive: true },
+    { path: ':entryId', loadPage: () => import('./JournalEditorPage'), immersive: true },
+  ],
 };
 ```
 
 `registry.ts` lists the modules in navigation order. The shell maps them to lazy routes, the
 desktop sidebar (grouped by `group`) and the mobile tab bar (four `mobileTab` areas plus a
 "More" sheet). Adding an area means adding a module and registering it; the shell does not
-change. Each page is its own bundle chunk.
+change. Each page is its own bundle chunk. `pages` adds routes below the area's path; an
+`immersive` page hides the mobile top bar and tab bar (the shell reads the route's `handle`), so a
+page such as the editor can use the whole screen.
 
 When a feature gains behavior, it grows inside its folder: `use-cases/`, `store.ts` (Zustand),
 components. Features talk to persistence only through repository contracts injected via
@@ -98,6 +106,12 @@ application services.
 - On every navigation the shell sets `document.title` and moves focus to `<main>`, so screen
   readers announce the new page. A skip link jumps to the content.
 - Shell UI state (the "More" sheet) lives in `src/app/state/shell-store.ts` (Zustand).
+- `Toaster` (from features) wraps the router and shows one short notice at a time, with an optional
+  action such as Undo. On immersive pages it moves to the top, clear of the page's own toolbar.
+- `src/app/appearance.ts` keeps the theme choice (system, light, dark) in `localStorage`
+  (`daybook:appearance`) and sets `<html data-theme>`. An inline script in `index.html` applies it
+  before first paint, so the lock screen also uses it. It holds no personal data, which is why it is
+  outside the encrypted database.
 
 ## Platform layer
 
@@ -135,6 +149,36 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   error, and on the web persists the encrypted image after commit. Calls are serialized.
 - **Integrity.** Open runs `PRAGMA quick_check` and requires `foreign_keys = 1`;
   `checkIntegrity()` runs `integrity_check` and `foreign_key_check`.
+- **Lock hooks.** `lock.addBeforeLock(hook)` runs before the database closes (each hook gets 3 s),
+  so open editors save first. `lock.addAfterUnlock(hook)` runs housekeeping after unlock.
+
+## Journal
+
+- **Schema 2** (`schema/002-journal.ts`) adds `journal_categories`, and on `journal_entries` a
+  category, `is_favorite`, `status` (`draft` or `saved`), `version` and `deleted_at`. 17 indexes
+  in total.
+- **Search** uses an FTS5 table, `journal_search` (`unicode61`, accents removed), with its own copy
+  of title and body kept in step by three triggers. It does not use external content, because that
+  depends on rowids, which `VACUUM` may change. `toFtsQuery` turns each typed word into a quoted
+  prefix term, so FTS operators typed by a person are never interpreted. Matches come back as
+  snippets marked with U+0002 and U+0003; the UI renders them as `<mark>` without HTML.
+- **Repository** (`database/src/journal-repository.ts`, contract in `repositories`): every write runs
+  in one transaction. Create is idempotent on the client-made UUID, so a repeated save cannot add a
+  second entry. Update and favorite changes require the expected `version` and return `conflict`
+  when another save came first. `created_at` never changes; `updated_at` is set on every write.
+- **Deletion** is soft: `deleted_at` hides the entry everywhere (lists, search, calendar, tags) and
+  Undo restores it. Entries deleted before the current unlock are purged on the next unlock, with
+  their orphaned tags.
+- **Drafts:** a new entry autosaves as a draft. "Save entry" marks it saved. Totals and calendar
+  activity count saved entries; drafts are listed separately.
+- **`JournalService`** validates input, maps repository errors to messages and notifies subscribers
+  (`useJournalQuery` reloads on every change). **`EditorSession`** holds one entry being edited:
+  debounced autosave (1 s), saves that never overlap, conflict and deleted states, and `flush()`,
+  which the editor calls before navigation, when the page is hidden and before locking.
+- **Calendar** reads counts and entries from the journal tables; it stores no copy.
+- **Structured text:** the body is plain text with a small markup set (`#` headings, `-` and `1.`
+  lists, `>` quotes, `**bold**`, `*italic*`), edited in a textarea and rendered by React elements,
+  never as HTML.
 
 ## PWA
 
@@ -183,7 +227,8 @@ Type: **Young Serif** for display moments only (wordmark, page headings, the das
 labels. Fonts are bundled with `@fontsource` (Latin subset), never loaded from a CDN, so the app
 works offline and makes no third-party requests.
 
-Dark mode follows the system setting (`prefers-color-scheme`); the `dark:` variant maps to it.
+Theme: Settings offers "Match device", "Light" and "Dark". The `dark:` variant follows
+`<html data-theme="dark">`, which `appearance.ts` sets from that choice and the system setting.
 Motion is limited to the ribbon's drop-in; `prefers-reduced-motion` disables animation.
 
 ### Component rules
@@ -212,6 +257,7 @@ Motion is limited to the ribbon's drop-in; `prefers-reduced-motion` disables ani
 | Security services | Vitest (node) with the real Web Crypto, Argon2id and SQLite WASM on in-memory storage | `packages/security`, `packages/database`, `packages/application` |
 | End-to-end | Playwright, Desktop Chrome and Pixel 7 | `apps/web/e2e/` |
 | Android native | JUnit instrumented tests (compiled; run on a device) | `apps/web/android/app/src/androidTest/` |
+| Android bridge | Vitest: the repository tests also run through the native bridge against a SQLite stand-in for the plugin (`@daybook/database/testing`) | `packages/database` |
 
 The root `vitest.config.ts` runs every package as a Vitest project. Playwright runs against the
 production build (`vite build && vite preview`), so it also covers the manifest and service

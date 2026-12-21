@@ -1,23 +1,41 @@
 # Daybook development status
 
-**Current phase:** Phase 2 (database and security foundation): complete, awaiting approval
+**Current phase:** Phase 3 (journal): complete, awaiting approval
 **Last updated:** 2026-12-21
-**Branch:** `feature/phase-2-database-security` (from `feature/phase-1-foundation`, not merged)
+**Branch:** `feature/phase-3-journal` (from `feature/phase-2-database-security`, not merged)
 
 Security design, platform limitations and unresolved risks: [SECURITY.md](SECURITY.md).
 
-## Phase 2 acceptance criteria
+## Phase 3 acceptance criteria
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| Both platforms have functional database adapters | Pass (web); compiled (Android) | Web: SQLite WASM driver tested end to end in Vitest and in Chromium (Playwright). Android: SQLCipher plugin and Capacitor bridge compile (`assembleDebug`), the TypeScript bridge is tested against a fake plugin, and instrumented tests compile (`assembleDebugAndroidTest`). The instrumented tests have not run: no device or emulator on this machine. |
-| Native database encryption is verified | **Partly** | `EncryptedDatabaseTest` checks for no SQLite header, no plaintext marker, wrong-key refusal, key zeroing, foreign keys and integrity. It is written and compiled, not yet run. Run `./gradlew connectedDebugAndroidTest` with a device attached. |
-| Web database encryption is verified | Pass | Vitest: the stored image has no SQLite header or plaintext, tampering and wrong keys are refused. Playwright reads IndexedDB in Chromium: one image, no `SQLite format 3` header, no schema text. The vault holds no PIN, no recovery key and no readable structure. The device key is non-extractable. |
-| Recovery is operational | Pass | Unit, component and e2e tests: reset with the correct key, refusal of a wrong key or bad format, throttling, rotation. Playwright runs recovery with the browser offline. |
-| No sensitive information appears in logs | Pass | ESLint `no-console` error. Tests assert no console output from the vault, the lock service, the UI flows (jsdom) and the browser (Playwright). The lock snapshot holds no secrets. |
-| All critical security tests pass | Pass (web and shared code) | See the verification run below. Android instrumented tests: compiled, not run. |
+| Full journal CRUD works | Pass | Repository tests (create, idempotent create, read, update, delete, restore, purge) run on the web driver and through the Android bridge. Component tests: write and save, open and edit, delete with confirmation and Undo. Playwright: the same flow in Chromium on desktop and Pixel 7. |
+| Autosave is reliable | Pass | `EditorSession` tests with manual timers: debounced save, no duplicate entry from overlapping saves, edits made during a save, save failure and retry, conflict, deleted entry, save before lock. Component and e2e tests: autosave, save before leaving, save before locking, autosaved text present after reload. |
+| Search and filters work | Pass | Repository tests: prefix, case and accent-insensitive search, snippets, typed FTS operators treated as text, date, category, tag, favorites and status filters, both sort orders. Component and e2e tests drive the search page, filters kept in the address. |
+| Data persists after restart | Pass | Repository test closes and reopens the database (web image and bridge file). Service test restarts the whole application. Playwright reloads, unlocks and finds the entry. |
+| Journal works without internet | Pass | Playwright runs the main journal flow with the browser offline (service worker serving the app). There is no network code in the journal. |
+| Web and Android implementations pass tests | Pass (web); compiled (Android) | Web: all tests below. Android: the repository suite runs through the TypeScript native bridge against a SQLite stand-in for the plugin; `JournalSearchTest` (FTS5 and triggers inside SQLCipher, index encrypted) compiles but has not run: no device or emulator. FTS5 is compiled into the bundled SQLCipher library (`ENABLE_FTS5` found in `libsqlcipher.so`). |
 
-## Security test coverage
+### Requirements checklist
+
+- **Dashboard** (`/journal`): today's entries, recent entries, totals (entries, favorites, drafts),
+  favorites, drafts, monthly activity strip with month navigation, empty states.
+- **Editor** (`/journal/new`, `/journal/:id`): title, date, category (with "New category…"), tags,
+  favorite, structured text with toolbar and shortcuts, preview, Save draft, Save entry, autosave,
+  delete with confirmation and Undo, protection when leaving (save first; ask only if saving fails;
+  browser prompt on tab close), save before lock and when the app is hidden.
+- **Search** (`/journal/entries`): full text over title and body, date range, category, tags,
+  favorites, newest or oldest first, results grouped by month, "Show more".
+- **Calendar** (`/calendar`): month grid with entry marks, arrow-key navigation, selected day lists
+  its entries and offers "Write an entry for this day". No journal data is copied.
+- **Experience:** mobile-first full-screen editor, responsive desktop layout, light, dark and
+  "Match device" themes, loading, empty and error states, confirmation dialogs.
+- **Data integrity:** repository interface, one transaction per write, idempotent create, optimistic
+  versions for concurrent edits, `created_at` kept, `updated_at` updated, soft delete applied in
+  every query, purge on next unlock.
+
+## Security test coverage (Phase 2, unchanged)
 
 | Required test | Web | Android |
 | --- | --- | --- |
@@ -32,7 +50,7 @@ Security design, platform limitations and unresolved risks: [SECURITY.md](SECURI
 | Database integrity | `quick_check` on open, `integrity_check` and `foreign_key_check` | `EncryptedDatabaseTest` (`integrity_check`, `cipher_integrity_check`) |
 | Device key sealing | web device key tests | `KeystoreSealerTest` (compiled, not run) |
 
-## Implemented
+## Implemented in Phase 2
 
 - **Envelope encryption** (`packages/security`): random 256-bit data key, wrapped separately by an
   Argon2id PIN key and an HKDF recovery key; vault sealed by a device key. No raw PIN or PIN hash
@@ -63,25 +81,33 @@ Security design, platform limitations and unresolved risks: [SECURITY.md](SECURI
 | `pnpm typecheck` | No errors |
 | `pnpm lint` | 0 errors, 0 warnings |
 | `pnpm format:check` | All files formatted |
-| `pnpm test` | 15 files, 128 tests passed |
-| `pnpm build` | Succeeded; 41 precached entries, including the 909 kB SQLite WASM module |
-| `pnpm test:e2e` | 22 passed (11 tests × Desktop Chrome and Pixel 7) |
-| `./gradlew assembleDebug assembleDebugAndroidTest` | BUILD SUCCESSFUL (JDK 21.0.13, SDK platform 37, build-tools 37.0.0) |
+| `pnpm test` | 21 files, 196 tests passed |
+| `pnpm build` | Succeeded; 51 precached entries, no chunk-size warning |
+| `pnpm test:e2e` | 28 passed (14 tests × Desktop Chrome and Pixel 7) |
+| `./gradlew assembleDebug assembleDebugAndroidTest` | BUILD SUCCESSFUL |
 | `./gradlew connectedDebugAndroidTest` | Not run: no device or emulator |
+
+Screens were also reviewed in a browser (light and dark, 1360 px and Pixel 7). That review led to
+three fixes: previews and snippets now drop markup, notices no longer cover the editor toolbar, and
+calendar activity counts only saved entries, matching the totals.
 
 ## Outstanding issues
 
-1. **Run the Android instrumented tests** on a device or emulator (API 26+, ideally one with StrongBox
-   and one without). There was not enough disk space here for an emulator image.
-2. **Android end-to-end** (setup, lock and unlock in the APK) has not been exercised on a device.
-3. **Unresolved security risks** are listed in [SECURITY.md](SECURITY.md#unresolved-risks); the most
-   important is offline PIN guessing against a copied web browser profile.
-4. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale: unchanged
-   from Phase 1.
-5. **Gradle downloads are flaky on this network.** Two builds failed with "No such host is known" for
-   Maven Central and passed on retry.
+1. **Run the Android instrumented tests** on a device or emulator, now including
+   `JournalSearchTest`. The Android journal path is otherwise tested only through the bridge
+   stand-in, not on a device.
+2. **Android end-to-end** (setup, lock, journal) has not been exercised in the APK.
+3. **Attachments and rich media** are not part of the journal yet; the `attachments` table remains
+   unused (see SECURITY.md risk 5).
+4. **Large journals on the web:** every save rewrites the encrypted image (SECURITY.md limitation 2).
+   Autosave is debounced to one second, but very large databases will make saves slower.
+5. **Unresolved security risks** in [SECURITY.md](SECURITY.md#unresolved-risks), unchanged.
+6. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale.
+7. **Unrelated change:** `hash-wasm` (Argon2id) now loads on first use instead of with the main
+   bundle, which removed the build's chunk-size warning. The service worker still precaches it, so
+   unlock works offline.
 
 ## Next step
 
-Phase 3 starts only after explicit approval. Proposed scope is in
+Phase 4 starts only after explicit approval. Proposed scope is in
 [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
