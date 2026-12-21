@@ -195,7 +195,10 @@ export default function JournalHomePage() {
             ) : !recent.data ? (
               <LoadingLines />
             ) : recent.data.entries.length === 0 ? (
-              <EmptyState title={isEmpty ? 'Your journal is empty.' : 'No saved entries yet.'}>
+              <EmptyState
+                title={isEmpty ? 'Your journal is empty.' : 'No saved entries yet.'}
+                art="journal"
+              >
                 {isEmpty
                   ? 'Write your first entry. Everything you write stays encrypted on this device.'
                   : 'Drafts appear on the right until you save them as entries.'}

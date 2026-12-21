@@ -1,9 +1,11 @@
 import type { LocalDate, Task, TaskCategory } from '@daybook/core';
 import { cn } from '@daybook/ui';
-import { Check, Repeat, X } from 'lucide-react';
+import { Repeat, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { fromLocalDate } from '../journal/dates';
+import { tapHaptic } from '../shared/celebrations';
+import { InkTick } from '../shared/delight';
 import { describeDue, describeRepeat, PRIORITY_LABELS, STATUS_LABELS } from './format';
 import { useTaskActions } from './use-task-actions';
 
@@ -16,11 +18,16 @@ const monthShort = new Intl.DateTimeFormat(undefined, { month: 'short' });
 function StatusBox({ task }: { task: Task }) {
   const actions = useTaskActions();
   const [busy, setBusy] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const done = task.status === 'completed';
   const closed = done || task.status === 'cancelled';
   const run = async () => {
     if (busy) return;
     setBusy(true);
+    if (!closed) {
+      setPressed(true);
+      tapHaptic();
+    }
     await (closed ? actions.reopen(task) : actions.complete(task));
     setBusy(false);
   };
@@ -34,8 +41,10 @@ function StatusBox({ task }: { task: Task }) {
     >
       <span
         aria-hidden
+        onAnimationEnd={() => setPressed(false)}
         className={cn(
           'relative grid size-5 place-items-center rounded-[4px] border-2 border-foreground/70 transition-colors group-hover/box:border-primary',
+          pressed && 'ink-press',
           done && 'border-foreground bg-foreground text-background',
           task.status === 'cancelled' && 'border-muted-foreground text-muted-foreground',
         )}
@@ -43,7 +52,7 @@ function StatusBox({ task }: { task: Task }) {
         {task.status === 'in_progress' && (
           <span className="absolute inset-x-0 bottom-0 h-1/2 bg-foreground/70" />
         )}
-        {done && <Check className="size-3.5" strokeWidth={3} />}
+        {task.status !== 'cancelled' && <InkTick done={done} className="size-3.5" />}
         {task.status === 'cancelled' && <X className="size-3.5" strokeWidth={3} />}
       </span>
     </button>
@@ -106,9 +115,10 @@ export function TaskList({ tasks, today, categories = [], label }: TaskListProps
             <span className="min-w-0 py-1">
               <Link
                 to={`/todo/${task.id}`}
+                data-struck={closed}
                 className={cn(
-                  'block truncate font-bold hover:underline hover:decoration-primary hover:underline-offset-4',
-                  closed && 'font-normal text-muted-foreground line-through decoration-1',
+                  'block w-fit max-w-full truncate ink-strike font-bold hover:underline hover:decoration-primary hover:underline-offset-4',
+                  closed && 'font-normal text-muted-foreground',
                 )}
               >
                 {task.title}

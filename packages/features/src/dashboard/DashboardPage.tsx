@@ -20,6 +20,7 @@ import { HabitTick } from '../habits/HabitTick';
 import { fromLocalDate, today as todayDate } from '../journal/dates';
 import { progressWords, ruleLabel, shortDate } from '../goals/format';
 import { featureModules } from '../registry';
+import { InkArt } from '../shared/delight';
 import { ErrorState, LoadingLines } from '../shared/states';
 import { plural, sectionLabel } from '../shared/styles';
 import { useToast } from '../shared/toaster';
@@ -68,6 +69,73 @@ function Panel({
       >
         {linkLabel} <ArrowRight className="size-3.5" aria-hidden />
       </Link>
+    </section>
+  );
+}
+
+/** How far back "On this day" looks. */
+const MEMORY_YEARS = 10;
+
+/** The same day and month `years` years earlier; null for 29 February in a year without one. */
+const sameDayYearsAgo = (today: LocalDate, years: number): LocalDate | null => {
+  const [year, month, day] = today.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(year - years, month - 1, day));
+  if (date.getUTCMonth() !== month - 1) return null;
+  return date.toISOString().slice(0, 10) as LocalDate;
+};
+
+/**
+ * Entries written on this date in earlier years, newest year first. Shown
+ * only when there is something to remember, so a new daybook stays quiet.
+ */
+function OnThisDay({ today }: { today: LocalDate }) {
+  const journal = useJournal();
+  const memories = useLiveQuery(
+    [journal],
+    async () => {
+      const found = [];
+      for (let years = 1; years <= MEMORY_YEARS; years += 1) {
+        const date = sameDayYearsAgo(today, years);
+        if (!date) continue;
+        const page = await journal.search({ from: date, to: date, status: 'saved', limit: 2 });
+        for (const entry of page.entries) found.push({ years, entry });
+      }
+      return found.slice(0, 3);
+    },
+    [today],
+  );
+  if (!memories.data || memories.data.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="on-this-day"
+      className="relative mb-10 overflow-hidden rounded-xl border bg-card p-5 pr-24 sm:pr-28"
+    >
+      <h2 id="on-this-day" className={sectionLabel}>
+        On this day
+      </h2>
+      <ul className="mt-3 grid gap-4">
+        {memories.data.map(({ years, entry }) => (
+          <li key={entry.id}>
+            <Link to={`/journal/${entry.id}`} className="group block">
+              <span className="font-mono text-xs tracking-widest text-primary uppercase">
+                {plural(years, 'year ago', 'years ago')}
+              </span>
+              <span className="mt-1 block font-display text-xl leading-snug group-hover:underline group-hover:decoration-primary group-hover:underline-offset-4">
+                {entry.title || 'Untitled entry'}
+              </span>
+              {entry.excerpt && (
+                <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">
+                  {entry.excerpt}
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <InkArt
+        name="journal"
+        className="absolute top-4 right-4 size-16 text-foreground/40 sm:size-20"
+      />
     </section>
   );
 }
@@ -375,6 +443,8 @@ export default function DashboardPage() {
           Day {dayOfYear(date)} of {daysInYear(date)} · {date.getFullYear()}
         </p>
       </header>
+
+      <OnThisDay today={today} />
 
       <div className="mb-12 grid gap-4 md:grid-cols-2">
         <div className="grid content-start gap-4">

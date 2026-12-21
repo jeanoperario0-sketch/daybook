@@ -72,11 +72,23 @@ computer, a USB drive or cloud storage.
   data first from the same screen.
 - **Restore on a new device:** install Daybook and choose **Restore from a backup** on the first
   screen.
+- **Automatic backup (Android):** **Settings, Backup, Automatic backup, Choose folder**, then pick
+  or create a folder such as *Documents/Daybook*. Daybook saves an encrypted backup there by
+  itself a little while after you make changes, and keeps the newest three. The folder is
+  outside Daybook, so the backups stay if Daybook is uninstalled or the phone is reset with its
+  storage kept. To get everything back, install Daybook, choose **Restore from a backup** and
+  pick the newest `daybook-auto-…` file. **Back up now** saves one straight away; **Turn off**
+  stops it and leaves the files where they are.
 
 A backup can be opened only with the recovery key that was current when it was made. If you
 create a new recovery key, make a new backup too.
 
 ## Appearance
+
+**Celebrations** (Settings, Appearance) are the small touches: ticks drawn in ink, a pen stroke
+through finished things, a short vibration on phones, a stamp when a habit reaches 7, 30 or 100
+in a row, and drawings on empty pages. Turn them off there. If your device is set to reduce
+motion, nothing moves either way.
 
 **Settings, Theme:** light, dark, or the same as your device.
 

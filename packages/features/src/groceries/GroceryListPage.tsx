@@ -29,7 +29,6 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
-  Check,
   Copy,
   Pencil,
   Plus,
@@ -41,6 +40,8 @@ import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { fromLocalDate } from '../journal/dates';
 import { CategoryPicker } from '../shared/CategoryPicker';
+import { tapHaptic } from '../shared/celebrations';
+import { InkTick } from '../shared/delight';
 import { EmptyState, ErrorState, LoadingLines } from '../shared/states';
 import { field, fieldLabel, plural, sectionLabel } from '../shared/styles';
 import { useToast } from '../shared/toaster';
@@ -405,7 +406,12 @@ function ItemRow({
   const toast = useToast();
   const bought = item.purchasedAt !== null;
   const total = itemTotal(item);
+  const [pressed, setPressed] = useState(false);
   const toggle = async () => {
+    if (!bought) {
+      setPressed(true);
+      tapHaptic();
+    }
     const result = await groceries.setPurchased(item.id, !bought);
     if (!result.ok) toast({ message: result.error.message });
   };
@@ -421,19 +427,22 @@ function ItemRow({
       >
         <span
           aria-hidden
+          onAnimationEnd={() => setPressed(false)}
           className={cn(
-            'grid size-5 place-items-center rounded-[4px] border-2 border-foreground/70 group-hover/box:border-primary',
+            'grid size-5 place-items-center rounded-[4px] border-2 border-foreground/70 transition-colors group-hover/box:border-primary',
             bought && 'border-foreground bg-foreground text-background',
+            pressed && 'ink-press',
           )}
         >
-          {bought && <Check className="size-3.5" strokeWidth={3} />}
+          <InkTick done={bought} className="size-3.5" />
         </span>
       </button>
       <button type="button" onClick={onEdit} className="min-w-0 py-1 text-left">
         <span
+          data-struck={bought}
           className={cn(
-            'block truncate',
-            bought && 'text-muted-foreground line-through decoration-1',
+            'block w-fit max-w-full truncate ink-strike',
+            bought && 'text-muted-foreground',
           )}
         >
           {item.name}
@@ -647,11 +656,11 @@ function ListBody({ list }: { list: GroceryListSummary }) {
             ) : !items.data ? (
               <LoadingLines />
             ) : all.length === 0 ? (
-              <EmptyState title="This list is empty.">
+              <EmptyState title="This list is empty." art="groceries">
                 Type an item above and press Enter. A number in front sets the quantity.
               </EmptyState>
             ) : shown.length === 0 ? (
-              <EmptyState title="No items match." />
+              <EmptyState title="No items match." art="search" />
             ) : (
               <div className="grid gap-6">
                 {groups.map((group) => (

@@ -289,11 +289,11 @@ export default function JournalEntriesPage() {
             <LoadingLines lines={4} />
           ) : results.data.total === 0 ? (
             hasCriteria ? (
-              <EmptyState title="No entries match.">
+              <EmptyState title="No entries match." art="search">
                 Try fewer words, or clear some filters.
               </EmptyState>
             ) : (
-              <EmptyState title="No entries yet.">
+              <EmptyState title="No entries yet." art="journal">
                 <Link to="/journal/new" className="font-bold text-primary hover:underline">
                   Write your first entry
                 </Link>

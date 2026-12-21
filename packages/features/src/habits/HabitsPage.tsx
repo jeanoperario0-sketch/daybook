@@ -111,7 +111,7 @@ export default function HabitsPage() {
         ) : !list.data ? (
           <LoadingLines />
         ) : items.length === 0 ? (
-          <EmptyState title={archived ? 'No archived habits.' : 'No habits yet.'}>
+          <EmptyState title={archived ? 'No archived habits.' : 'No habits yet.'} art="habits">
             {archived
               ? 'Archive a habit from its page to set it aside without losing its history.'
               : 'Start with something small you want to do most days.'}

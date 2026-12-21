@@ -310,6 +310,15 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   `basename` follows `import.meta.env.BASE_URL`, and the manifest's `id`, `start_url` and
   `scope` are relative (`./`), so one build works at any folder. A `404.html` copy of the shell
   answers deep links on a first visit. Deployment: `.github/workflows/pages.yml`.
+- Automatic backups: `AutoBackupService` (`packages/application/src/backup/auto-backup.ts`)
+  watches every module service, debounces, builds a backup with `BackupService.create` and hands
+  it to a `BackupFolder` port. On Android that is `createAndroidBackupFolder` over the
+  `DaybookFiles` plugin's `chooseBackupFolder`, `backupFolder`, `writeAutoBackup` and
+  `forgetBackupFolder`; browsers have none, and the service is null there.
+- Celebrations: `packages/features/src/shared/celebrations.ts` (setting, haptic, milestones) and
+  `delight.tsx` (ink tick, seal, empty-page drawings), with the `ink-*` utilities in
+  `apps/web/src/styles/index.css`. The setting lives in localStorage
+  (`daybook:celebrations`) and on `<html data-celebrations>`.
 - Install page: `apps/web/install/index.html`, a second Vite entry (web builds only) styled as
   the cover, filled in at build time with the stable APK link, an `obtainium://` link and a QR
   code of the page. The service worker's `navigateFallbackDenylist` keeps it from being

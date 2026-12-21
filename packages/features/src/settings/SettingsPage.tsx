@@ -7,6 +7,7 @@ import {
   Monitor,
   Moon,
   ShieldCheck,
+  Sparkles,
   Sun,
   Timer,
   type LucideIcon,
@@ -14,6 +15,7 @@ import {
 import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { formatWait, pinProblemMessage } from '../security/messages';
 import { useRequestNewRecoveryKey } from '../security/SecurityGate';
+import { celebrationsSetting, useCelebrations } from '../shared/celebrations';
 import { useLockSnapshot, useServices, type Appearance } from '../shared/services-context';
 import { settingsModule } from './module';
 import { AboutDaybook } from './AboutDaybook';
@@ -136,6 +138,21 @@ const APPEARANCES: readonly { value: Appearance; label: string; icon: LucideIcon
   { value: 'light', label: 'Light', icon: Sun },
   { value: 'dark', label: 'Dark', icon: Moon },
 ];
+
+function CelebrationsSwitch() {
+  const on = useCelebrations();
+  return (
+    <Button
+      variant="outline"
+      role="switch"
+      aria-checked={on}
+      aria-label="Celebrations"
+      onClick={() => celebrationsSetting.set(!on)}
+    >
+      {on ? 'On' : 'Off'}
+    </Button>
+  );
+}
 
 function AppearancePicker() {
   const { appearance } = useServices();
@@ -274,6 +291,13 @@ export default function SettingsPage() {
           description="Light, dark, or the same as your device. Applies on this device, including the lock screen."
         >
           <AppearancePicker />
+        </Row>
+        <Row
+          icon={Sparkles}
+          title="Celebrations"
+          description="Ticks drawn in ink, a pen stroke through finished things, a short vibration, and a stamp when a habit reaches 7, 30 or 100. Your device’s reduce-motion setting is always respected."
+        >
+          <CelebrationsSwitch />
         </Row>
       </Card>
 

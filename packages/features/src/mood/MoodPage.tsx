@@ -456,7 +456,7 @@ export default function MoodPage() {
             </div>
             {monthEntries.data && history.length === 0 ? (
               <div className="mt-3">
-                <EmptyState title="No moods logged this month.">
+                <EmptyState title="No moods logged this month." art="mood">
                   Pick a day above to fill in one you missed.
                 </EmptyState>
               </div>

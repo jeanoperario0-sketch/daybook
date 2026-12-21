@@ -81,6 +81,8 @@ to confirm, and the rest install by themselves.
 3. Open the downloaded file. Android asks you to allow installs from your browser or file
    manager the first time: allow it for that app, then go back and tap **Install**.
 4. Open Daybook, set your PIN and write down your recovery key.
+5. Recommended: **Settings, Backup, Automatic backup, Choose folder**. Daybook then keeps an
+   encrypted copy in that folder, which stays even if Daybook is uninstalled.
 
 Android always asks for that one **Install** tap: no website can install an app without it.
 

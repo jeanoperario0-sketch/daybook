@@ -8,11 +8,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { InkSeal } from './delight';
 
 export interface ToastOptions {
   readonly message: string;
   /** One follow-up action, such as Undo. */
   readonly action?: { readonly label: string; readonly run: () => void };
+  /** Stamps an ink seal beside the message, for a milestone. */
+  readonly seal?: boolean;
   readonly durationMs?: number;
 }
 
@@ -64,6 +67,7 @@ export function Toaster({ children }: { children: ReactNode }) {
               !toast.action && 'pr-4',
             )}
           >
+            {toast.seal && <InkSeal />}
             <span>{toast.message}</span>
             {toast.action && (
               <button

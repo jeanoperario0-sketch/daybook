@@ -183,7 +183,7 @@ function RecentlyCompleted({ today }: { today: LocalDate }) {
       ) : !completions.data ? (
         <LoadingLines lines={2} />
       ) : completions.data.length === 0 ? (
-        <EmptyState title="Nothing completed yet.">
+        <EmptyState title="Nothing completed yet." art="tasks">
           Tick a task's box when it is done. It shows up here.
         </EmptyState>
       ) : (
@@ -300,7 +300,7 @@ export default function TodoHomePage() {
             {list(
               dueToday,
               "Today's tasks",
-              <EmptyState title="Nothing due today.">
+              <EmptyState title="Nothing due today." art="tasks">
                 Add a task above, or pick one from the days ahead.
               </EmptyState>,
               "Today's tasks could not be loaded.",

@@ -176,7 +176,7 @@ export default function GroceriesHomePage() {
             ) : !active.data ? (
               <LoadingLines lines={2} />
             ) : active.data.length === 0 ? (
-              <EmptyState title="No lists yet.">
+              <EmptyState title="No lists yet." art="groceries">
                 Name a list above to start. Lists stay on this device, encrypted.
               </EmptyState>
             ) : (

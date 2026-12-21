@@ -151,7 +151,7 @@ export function DayAgenda({
           ) : !entries.data ? (
             <LoadingLines lines={1} />
           ) : entries.data.entries.length === 0 ? (
-            <EmptyState title="No entries on this day." />
+            <EmptyState title="No entries on this day." art="calendar" />
           ) : (
             <EntryList entries={entries.data.entries} label={`Entries for ${long}`} compact />
           )}

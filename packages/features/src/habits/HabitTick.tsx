@@ -1,8 +1,14 @@
 import type { HabitSummary } from '@daybook/application';
-import { addDays, habitDayState, type LocalDate } from '@daybook/core';
+import { addDays, habitDayState, habitStreaks, type LocalDate } from '@daybook/core';
 import { cn } from '@daybook/ui';
-import { Check } from 'lucide-react';
 import { useState } from 'react';
+import {
+  milestoneMessage,
+  reachedMilestone,
+  tapHaptic,
+  useCelebrations,
+} from '../shared/celebrations';
+import { InkTick } from '../shared/delight';
 import { DAY_STATE_WORDS } from '../shared/tracking-format';
 import { TallyMark } from '../shared/tracking-visuals';
 import { useHabits } from '../shared/use-journal-query';
@@ -12,15 +18,32 @@ import { useToast } from '../shared/toaster';
 export function HabitTick({ summary, today }: { summary: HabitSummary; today: LocalDate }) {
   const habits = useHabits();
   const toast = useToast();
+  const celebrations = useCelebrations();
   const [busy, setBusy] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const done = summary.done.has(today);
   const due = summary.today === 'due' || summary.today === 'open';
   const toggle = async () => {
     if (busy) return;
     setBusy(true);
+    if (!done) {
+      setPressed(true);
+      tapHaptic();
+    }
     const result = await habits.setDone(summary.habit.id, today, !done);
     setBusy(false);
-    if (!result.ok) toast({ message: result.error.message });
+    if (!result.ok) {
+      toast({ message: result.error.message });
+      return;
+    }
+    if (!done && celebrations) {
+      // A quiet stamp when a run reaches 7, 30, 100 or 365 (or 4, 12, 26, 52 weeks).
+      const after = habitStreaks(summary.habit, new Set([...summary.done, today]), today);
+      const mark = reachedMilestone(summary.streak.current, after.current, after.unit);
+      if (mark) {
+        toast({ message: milestoneMessage(summary.habit.name, mark, after.unit), seal: true });
+      }
+    }
   };
   return (
     <button
@@ -33,8 +56,10 @@ export function HabitTick({ summary, today }: { summary: HabitSummary; today: Lo
     >
       <span
         aria-hidden
+        onAnimationEnd={() => setPressed(false)}
         className={cn(
           'grid size-6 place-items-center rounded-[5px] border-2 transition-colors group-hover/box:border-primary',
+          pressed && 'ink-press',
           done
             ? 'border-foreground bg-foreground text-background'
             : due
@@ -42,7 +67,7 @@ export function HabitTick({ summary, today }: { summary: HabitSummary; today: Lo
               : 'border-dashed border-foreground/35',
         )}
       >
-        {done && <Check className="size-4" strokeWidth={3} />}
+        <InkTick done={done} className="size-4" />
       </span>
     </button>
   );

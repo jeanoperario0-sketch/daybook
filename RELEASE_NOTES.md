@@ -1,10 +1,26 @@
-# Daybook 1.0.0
+# Daybook 1.1.0
 
-**Released:** 2026-12-21 · **Build:** 10000 · **Data format:** schema 5
+**Released:** 2026-12-21 · **Build:** 10100 · **Data format:** schema 5 (unchanged)
 
-The first release of Daybook: a private journal, to-do list, grocery lists, calendar, mood
-tracker, habits and goals in one app. Everything stays on your device, encrypted, and works
-without an internet connection.
+Your diary now keeps itself safe on your phone, and Daybook is more fun to use.
+
+## New in 1.1.0
+
+- **Automatic backup to a folder on your phone (Android).** In **Settings, Backup, Automatic
+  backup**, choose a folder once, for example *Documents/Daybook*. Daybook then saves an
+  encrypted backup there by itself shortly after you make changes, and keeps the newest three.
+  The files stay on your phone even if Daybook is uninstalled; reinstall it, choose **Restore
+  from a backup** and pick the newest file. They open only with your recovery key.
+- **Ticks drawn in ink.** Ticking off a task, a grocery item or a habit draws the tick and
+  strikes the line through, with a short vibration on phones.
+- **Milestones.** A habit reaching 7, 30, 100 or 365 in a row (or 4, 12, 26 or 52 weeks) gets a
+  quiet stamp. A missed day never scolds.
+- **On this day.** Today shows what you wrote on this date in earlier years.
+- **Drawings on empty pages**, sketched in ink as they appear.
+- **Celebrations** can be turned off in **Settings, Appearance**. Daybook also follows your
+  device's reduce-motion setting.
+
+Nothing about your data changes: 1.1.0 reads and writes the same data as 1.0.0.
 
 ## Get it
 
@@ -16,27 +32,27 @@ without an internet connection.
 Step-by-step instructions: [INSTALL.md](INSTALL.md). How to use Daybook:
 [USER_GUIDE.md](USER_GUIDE.md).
 
-## What's in it
+## Everything in Daybook
 
 - **Journal** with titles, tags, categories, favourites, drafts, search, photos and voice notes.
 - **To-Do** with due dates, priorities, categories and repeating tasks.
 - **Groceries** with quantities, prices, budgets, quick add and shopping history.
 - **Calendar** with events and everything else that has a date.
 - **Mood**, **Habits** (with streaks) and **Goals** (with progress).
-- **Dashboard** with today at a glance.
+- **Dashboard** with today at a glance and "On this day".
 - **Privacy:** a six-digit PIN locks Daybook, the database is encrypted, and a recovery key
   opens it if you forget the PIN. Daybook locks itself after five minutes without use (you can
   change this).
-- **Backups:** encrypted backup files you save where you like, restored with your recovery key,
-  on the same device or a new one.
+- **Backups:** encrypted backup files you save where you like, or automatically to a folder on
+  your Android phone, restored with your recovery key on the same device or a new one.
 - Light and dark themes, and layouts for phones, tablets and computers.
 
 ## Before you start
 
 - **Write down your recovery key** when Daybook shows it. Nobody else can open your data or
   reset your PIN: there is no account and no server.
-- **Make a backup now and then** (Settings, Backup, Create backup) and keep the file somewhere other than the
-  device. Removing Daybook, clearing the browser's site data or losing the phone removes
+- **Turn on automatic backup** (Android), or **make a backup now and then** (Settings, Backup,
+  Create backup) and keep the file somewhere other than the device. Removing Daybook, clearing the browser's site data or losing the phone removes
   everything that is not in a backup.
 
 ## Updating

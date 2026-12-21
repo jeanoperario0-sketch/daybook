@@ -43,4 +43,6 @@
     <!-- Voice notes: the WebView's MediaRecorder asks for the microphone when recording starts. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- A short tap when something is ticked off (Settings, Celebrations). No runtime prompt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

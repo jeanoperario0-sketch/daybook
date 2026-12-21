@@ -254,7 +254,7 @@ export default function TodoTasksPage() {
           ) : !tasks.data ? (
             <LoadingLines />
           ) : tasks.data.tasks.length === 0 ? (
-            <EmptyState title="No tasks match.">
+            <EmptyState title="No tasks match." art="search">
               Clear the search or choose another status to see more.
             </EmptyState>
           ) : (

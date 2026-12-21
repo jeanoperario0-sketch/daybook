@@ -6,6 +6,24 @@ All notable changes to Daybook are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
+### Added
+
+- Automatic backups on Android: the person chooses a folder in shared storage once (Storage
+  Access Framework, persisted permission to that folder only). Daybook saves the usual encrypted
+  backup there 30 seconds after changes stop, at most every five minutes and only while
+  unlocked, catches up after the next unlock, and keeps the newest three
+  (`daybook-auto-YYYY-MM-DD-HHMMSS.daybook`). The files survive uninstalling the app.
+  Settings shows the folder, the newest backup and any problem, with Back up now, Change folder
+  and Turn off.
+- Celebrations: ink ticks that draw themselves and a pen stroke through finished tasks, grocery
+  items and habits; a short vibration on Android (`VIBRATE` permission); a stamped notice when
+  a habit run reaches 7, 30, 100 or 365 (4, 12, 26 or 52 weeks); line drawings on empty pages;
+  "On this day" on the dashboard with entries from the same date in earlier years. One
+  Celebrations switch in Settings turns the movement and vibration off; reduced motion is
+  always respected.
+
 ## [1.0.0] - 2026-12-21
 
 First public release: the web app on GitHub Pages and a signed Android APK. Everything below

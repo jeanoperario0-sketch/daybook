@@ -118,7 +118,7 @@ export default function GoalsPage() {
           ) : !list.data ? (
             <LoadingLines />
           ) : list.data.length === 0 ? (
-            <EmptyState title={archived ? 'No archived goals.' : 'No goals yet.'}>
+            <EmptyState title={archived ? 'No archived goals.' : 'No goals yet.'} art="goals">
               {archived
                 ? 'Archive a goal from its page to put it away.'
                 : 'Set one with a number to reach, or with milestones to tick off.'}

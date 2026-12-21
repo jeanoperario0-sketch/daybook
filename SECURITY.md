@@ -235,6 +235,20 @@ records: 1 manifest   created time, app and schema versions, rows per table,
 - Format 1 backups (the previous release: the data key wrapped by the recovery key in the header,
   one manifest record with every table) are still read.
 
+### Automatic backups (Android)
+
+- The person chooses one folder with the system folder picker. Daybook keeps a persisted
+  read/write permission to that folder only and stores its address (a `content://` URI, which
+  names the folder) in the app's private SharedPreferences.
+- Each automatic backup is an ordinary backup file as above: encrypted to the recovery key,
+  holding no database or PIN key. Anyone who can read the folder can copy the files, as with
+  any backup saved there by hand, and still needs the recovery key to open them.
+- The plugin accepts only names of the form `daybook-auto-YYYY-MM-DD-HHMMSS.daybook`, writes to
+  a `.partial` file and renames it when complete, and deletes only older files of that form
+  (and its own leftovers). Nothing else in the folder is read or changed.
+- Backups are made only while Daybook is unlocked, because they are built from the open
+  database. Locking never waits for one.
+
 ### Restore
 
 Nothing on the device changes until every check has passed:
@@ -292,6 +306,8 @@ anywhere.
 - The `INTERNET` permission stays: the WebView needs it to load the app's own bundled files. No
   code makes network requests, and the Content-Security-Policy limits connections to the app's
   own origin.
+- `VIBRATE` (no runtime prompt) gives the short tap when something is ticked off, and only when
+  Celebrations is on.
 - The camera plugin's `FileProvider` (`file_paths.xml`) covers the external and cache folders.
   The provider is not exported and grants are per file, so another app sees only a file the
   camera hands it. Narrowing the paths needs a device to test the camera on.
