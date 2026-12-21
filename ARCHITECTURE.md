@@ -300,10 +300,12 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   (`pnpm --filter @daybook/web exec pwa-assets-generator`), committed to `public/`.
 - Service worker: Workbox `generateSW`, precaches JS, CSS, HTML, images, fonts and the SQLite
   WebAssembly module, falls back to `index.html` for navigation. Registered in
-  `src/pwa/register.ts`, skipped in development and in the native shell. Updates use the
-  `prompt` strategy: a new version installs in the background and waits; `UpdateNotice` offers
-  **Reload now** or **Later**, and the page is never swapped under the person. An open Daybook
-  checks for a new version every hour.
+  `src/pwa/register.ts`, skipped in development and in the native shell. Updates install
+  automatically but never under someone's work: Workbox's `prompt` strategy keeps a new version
+  waiting, and `register.ts` activates it and reloads as soon as the lock service reports
+  `locked` (manual lock, idle lock, or the next start). While unlocked, `UpdateNotice` offers
+  **Install now** or **Later**. An open Daybook checks for a new version every hour and whenever
+  it comes back to the foreground.
 - Hosting: GitHub Pages under `/daybook/`. `DAYBOOK_BASE` sets Vite's `base`, the router's
   `basename` follows `import.meta.env.BASE_URL`, and the manifest's `id`, `start_url` and
   `scope` are relative (`./`), so one build works at any folder. A `404.html` copy of the shell

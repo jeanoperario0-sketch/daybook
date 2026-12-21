@@ -27,20 +27,47 @@ Installing Daybook usually grants it.
 
 ### Updating the web app
 
-New versions download in the background. When one is ready, Daybook shows **A new version of
-Daybook is ready**:
+Updates install automatically. Daybook checks for a new version when you open it, every hour,
+and when you come back to it, and downloads it in the background. The new version starts by
+itself the moment Daybook is locked (when you lock it, after the idle time, or when you next
+open it), so it never interrupts something you are writing.
 
-- **Reload now** starts the new version straight away. Saved work stays as it is; Daybook asks
+If you are using Daybook when an update arrives, it shows **A new version of Daybook is ready**:
+
+- **Install now** starts the new version straight away. Saved work stays as it is; Daybook asks
   for your PIN again.
-- **Later** keeps the current version. The new one starts the next time you open Daybook after
-  closing every Daybook window.
+- **Later** hides the notice. The update still installs by itself the next time Daybook locks.
 
 A new version that changes how data is stored upgrades your data the first time you unlock it,
 in steps that either finish completely or leave the data as it was.
 
 ## Android app
 
-Requires Android 8.0 or later.
+Requires Android 8.0 or later. There are two ways to install it. Choose **Obtainium** if you
+want updates to install automatically.
+
+### With automatic updates (Obtainium)
+
+[Obtainium](https://github.com/ImranR98/Obtainium) is a free, open-source app that installs
+apps straight from their GitHub releases and keeps them up to date. Daybook itself never goes
+online; Obtainium does the checking and downloading.
+
+1. Install Obtainium from its
+   [releases page](https://github.com/ImranR98/Obtainium/releases/latest) or from F-Droid.
+2. In Obtainium, tap **Add App**, paste `https://github.com/jeanoperario0-sketch/daybook` and
+   tap **Add**.
+3. Tap **Install**. Android asks you to allow Obtainium to install apps the first time: allow
+   it, then go back and confirm.
+4. Open Daybook, set your PIN and write down your recovery key.
+5. In Obtainium's **Settings**, turn on background update checking and, on Android 12 or
+   later, **background updates**. Updates then install by themselves; on older Android versions
+   Obtainium shows a notification and you tap **Update**.
+
+Install Daybook through Obtainium (not from the browser) so that later updates need no taps.
+If Daybook is already installed, adding it to Obtainium still works: the first update asks you
+to confirm, and the rest install by themselves.
+
+### Manually
 
 1. On the phone, open the release page:
    <https://github.com/jeanoperario0-sketch/daybook/releases/latest>.
@@ -58,12 +85,15 @@ you take a photo.
 
 ### Updating the Android app
 
+With Obtainium, updates install automatically (see above). To update by hand:
+
 1. Download the new `daybook-<version>.apk` from the releases page.
 2. Open it and tap **Update**. **Do not uninstall Daybook first**: uninstalling deletes its data.
 3. Open Daybook and unlock it. Your entries, photos, voice notes and settings are kept.
 
-Android installs an update only if it comes from the same publisher (it checks the signing key)
-and has a higher version, so an older or altered file is refused.
+Either way, Android installs an update only if it comes from the same publisher (it checks the
+signing key) and has a higher version, so an older or altered file is refused. A running Daybook
+is closed for the update and starts locked.
 
 ## Moving to another device
 

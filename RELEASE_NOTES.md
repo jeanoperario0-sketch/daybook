@@ -41,17 +41,19 @@ Step-by-step instructions: [INSTALL.md](INSTALL.md). How to use Daybook:
 
 ## Updating
 
-- **Web:** Daybook downloads new versions by itself and shows "A new version of Daybook is
-  ready". Choose **Reload now**, or keep working: the new version starts the next time you open
-  Daybook.
-- **Android:** install the new APK over the old one. **Do not uninstall first**: uninstalling
+- **Web:** updates install automatically. Daybook downloads a new version in the background
+  and starts it the next time it locks, so nothing you are writing is interrupted. To get it
+  sooner, choose **Install now** on the notice.
+- **Android:** install Daybook through [Obtainium](https://github.com/ImranR98/Obtainium) and
+  updates install automatically (see [INSTALL.md](INSTALL.md#with-automatic-updates-obtainium)).
+  Or install the new APK over the old one by hand. **Do not uninstall first**: uninstalling
   deletes your data. Your entries and settings are kept, and Daybook upgrades its data the next
   time you unlock.
 
 ## Known limits
 
 - Tested in Chrome on computers and Android phones. Edge, Firefox and Safari are not tested.
-- The Android app is installed from this page, not from the Play Store, so updates are manual.
+- The Android app is not in the Play Store. For automatic updates use Obtainium.
 - On the web, someone who copies your browser's data could try PINs offline. On a computer that
   others use, lock Daybook when you leave it and keep backup files private. Details:
   [SECURITY.md](SECURITY.md#unresolved-risks).

@@ -3,9 +3,9 @@ import { useSyncExternalStore } from 'react';
 import { updateState } from './update-state';
 
 /**
- * A slip that drops from the top edge when a new version is ready, with the
- * bookmark ribbon from the cover. It sits above every screen, the lock screen
- * included, and never reloads on its own.
+ * A slip that drops from the top edge when a new version is ready while
+ * Daybook is unlocked, with the bookmark ribbon from the cover. The update
+ * installs by itself once Daybook locks; this offers to do it sooner.
  */
 export function UpdateNotice() {
   const visible = useSyncExternalStore(updateState.subscribe, updateState.visible);
@@ -24,8 +24,8 @@ export function UpdateNotice() {
         A new version of Daybook is ready
       </h2>
       <p className="mt-1 text-sm text-sidebar-muted-foreground">
-        Reload to start using it. Everything you have saved stays as it is, and Daybook asks for
-        your PIN again.
+        It installs by itself the next time Daybook locks. Install it now if you like: everything
+        you have saved stays as it is, and Daybook asks for your PIN again.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
@@ -33,7 +33,7 @@ export function UpdateNotice() {
           className="bg-sidebar-ribbon text-sidebar hover:bg-sidebar-ribbon/90"
           onClick={() => void updateState.reload()}
         >
-          Reload now
+          Install now
         </Button>
         <Button
           size="sm"

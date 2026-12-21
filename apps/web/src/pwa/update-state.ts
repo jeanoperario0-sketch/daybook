@@ -1,6 +1,6 @@
 /**
- * Whether a new version of Daybook is waiting to take over. The service worker
- * never swaps versions under an open page: the person chooses when to reload.
+ * Whether a new version of Daybook is waiting to take over. It installs by
+ * itself when Daybook locks (see register.ts); until then the notice offers it.
  */
 type Listener = () => void;
 
@@ -33,7 +33,7 @@ export const updateState = {
   async reload(): Promise<void> {
     await apply();
   },
-  /** Hides the notice. The new version starts the next time Daybook is opened. */
+  /** Hides the notice. The new version still installs when Daybook next locks. */
   later(): void {
     dismissed = true;
     notify();

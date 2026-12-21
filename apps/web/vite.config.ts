@@ -95,8 +95,8 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       // Registration happens in src/pwa/register.ts so the native Android shell can skip it.
       injectRegister: null,
-      // A new version waits until the person reloads (src/pwa/UpdateNotice.tsx) or closes
-      // every Daybook window: never swapped under an open page.
+      // A new version waits, then src/pwa/register.ts installs it as soon as Daybook locks
+      // (or earlier from UpdateNotice): never swapped under an unlocked page.
       registerType: 'prompt',
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest,
@@ -107,8 +107,8 @@ export default defineConfig(({ mode }) => ({
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         // Take control of the page on the first install, so Daybook works offline without a
-        // reload. An update still waits: it activates only after "Reload now" or once every
-        // window is closed, and only then claims pages.
+        // reload. An update still waits: it activates only once Daybook locks or the person
+        // chooses "Install now", and only then claims pages.
         clientsClaim: true,
       },
       devOptions: { enabled: false },

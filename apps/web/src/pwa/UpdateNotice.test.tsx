@@ -14,17 +14,17 @@ describe('update notice', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
   });
 
-  it('reloads into the new version only when asked', async () => {
+  it('installs the new version from the notice when asked', async () => {
     const user = userEvent.setup();
     const reload = vi.fn(async () => undefined);
     render(<UpdateNotice />);
 
     act(() => updateState.offer(reload));
     const notice = screen.getByRole('region', { name: 'A new version of Daybook is ready' });
-    expect(notice).toHaveTextContent('Everything you have saved stays as it is');
+    expect(notice).toHaveTextContent('installs by itself the next time Daybook locks');
     expect(reload).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Reload now' }));
+    await user.click(screen.getByRole('button', { name: 'Install now' }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

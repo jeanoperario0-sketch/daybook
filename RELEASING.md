@@ -33,9 +33,10 @@ What to bump:
 - **Android** keeps the app's private storage across updates. Android refuses an update signed
   with a different key or with a lower version code, so a wrong build cannot replace the data
   owner. Uninstalling deletes the data: the install guide says so.
-- **Web:** the service worker does not take over an open page. A new version waits until the
-  person chooses **Reload now** or closes every Daybook window (`src/pwa/register.ts`,
-  `UpdateNotice.tsx`). Web Locks keep a second tab from opening the database, so an old and a
+- **Web:** updates install automatically, but never under an unlocked page. A new version
+  waits until Daybook locks (by hand, after the idle time, or at the next start), then
+  activates and reloads; while unlocked the notice offers **Install now**
+  (`src/pwa/register.ts`, `UpdateNotice.tsx`). Locked means every change is already saved. Web Locks keep a second tab from opening the database, so an old and a
   new version never write at the same time.
 - **Backups** record the app and schema version; older schemas are upgraded in a scratch
   database during restore, newer ones are refused.

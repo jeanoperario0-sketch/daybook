@@ -7,8 +7,8 @@ import { PIN, setUpDaybook, unlock } from '../helpers';
 
 /**
  * A new version is published while Daybook is open. It must download in the
- * background, never replace the open page by itself, and start only when the
- * person chooses "Reload now", with their data intact.
+ * background, never replace the page while Daybook is unlocked, install by
+ * itself as soon as Daybook locks, and keep the data intact.
  */
 const types: Record<string, string> = {
   '.html': 'text/html',
@@ -71,7 +71,7 @@ test.afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test('offers a new version without reloading, and keeps the data when it starts', async ({
+test('installs a new version by itself once Daybook locks, and keeps the data', async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -99,11 +99,21 @@ test('offers a new version without reloading, and keeps the data when it starts'
   await expect(notice).toBeHidden();
   expect(await page.evaluate(() => 'stillTheSamePage' in window)).toBe(true);
 
-  // Opening Daybook again offers the waiting version once more; "Reload now" starts it.
-  await page.reload();
-  await expect(notice).toBeVisible({ timeout: 20_000 });
-  await notice.getByRole('button', { name: 'Reload now' }).click();
+  // Locking Daybook installs the waiting version by itself.
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  if (await nav.first().getByRole('link', { name: 'Settings' }).isVisible()) {
+    await nav.first().getByRole('link', { name: 'Settings' }).click();
+  } else {
+    await nav.last().getByRole('button', { name: 'More' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('link', { name: /^Settings/ })
+      .click();
+  }
+  await page.getByRole('button', { name: 'Lock now' }).click();
   await expect(page.locator('meta[name="daybook-test-build"]')).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Daybook is locked' })).toBeVisible();
+  expect(await page.evaluate(() => 'stillTheSamePage' in window)).toBe(false);
 
   await page.goto(`${origin}/journal`);
   await unlock(page, PIN);

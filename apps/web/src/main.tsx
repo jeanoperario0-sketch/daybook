@@ -37,4 +37,4 @@ createRoot(container).render(
 
 // The app always starts locked. start() only checks whether a PIN is set up.
 void environment.services.lock.start().catch(() => undefined);
-void registerServiceWorker(environment.adapters.platform);
+void registerServiceWorker(environment.adapters.platform, environment.services.lock);

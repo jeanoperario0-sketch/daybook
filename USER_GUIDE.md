@@ -82,9 +82,10 @@ create a new recovery key, make a new backup too.
 
 ## Updates
 
-- **Web app:** when a new version is ready, Daybook shows **A new version of Daybook is ready**.
-  Choose **Reload now** or **Later**.
-- **Android:** install the new APK over the old one, without uninstalling. See
+- **Web app:** updates install automatically the next time Daybook locks. If one arrives while
+  you are using Daybook, **Install now** on the notice starts it straight away.
+- **Android:** installed through Obtainium, updates install automatically. Otherwise install
+  the new APK over the old one, without uninstalling. See
   [INSTALL.md](INSTALL.md#updating-the-android-app).
 
 **Settings, About** shows your version, build and data format: quote them when you ask for help.
