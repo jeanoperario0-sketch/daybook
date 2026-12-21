@@ -1,5 +1,8 @@
 # Installing and updating Daybook
 
+**Quickest way onto an Android phone:** open <https://jeanoperario0-sketch.github.io/daybook/install/> on the phone (or scan the QR code there
+from a computer) and tap **Download for Android**.
+
 Daybook runs in a web browser, installs as an app from the browser, and has an Android app.
 Each copy keeps its own data on its own device. To move data between them, use a backup (see
 [Moving to another device](#moving-to-another-device)).
@@ -54,8 +57,8 @@ online; Obtainium does the checking and downloading.
 
 1. Install Obtainium from its
    [releases page](https://github.com/ImranR98/Obtainium/releases/latest) or from F-Droid.
-2. In Obtainium, tap **Add App**, paste `https://github.com/jeanoperario0-sketch/daybook` and
-   tap **Add**.
+2. On the phone, open <https://jeanoperario0-sketch.github.io/daybook/install/> and tap **Add to Obtainium**. (Or in Obtainium tap **Add
+   App**, paste `https://github.com/jeanoperario0-sketch/daybook` and tap **Add**.)
 3. Tap **Install**. Android asks you to allow Obtainium to install apps the first time: allow
    it, then go back and confirm.
 4. Open Daybook, set your PIN and write down your recovery key.
@@ -69,16 +72,17 @@ to confirm, and the rest install by themselves.
 
 ### Manually
 
-1. On the phone, open the release page:
-   <https://github.com/jeanoperario0-sketch/daybook/releases/latest>.
-2. Download `daybook-<version>.apk`.
-3. Optional but recommended: check the file. On a computer, compare its SHA-256 with the
-   `.sha256` file from the same release:
-   - Windows (PowerShell): `Get-FileHash daybook-1.0.0.apk`
-   - macOS or Linux: `shasum -a 256 daybook-1.0.0.apk`
-4. Open the downloaded file. Android asks you to allow installs from your browser or file
+1. On the phone, open <https://jeanoperario0-sketch.github.io/daybook/install/> and tap **Download for Android**. The button always fetches
+   the newest version (<https://github.com/jeanoperario0-sketch/daybook/releases/latest/download/daybook.apk>).
+2. Optional: check the file. On a computer, compare its SHA-256 with `daybook.apk.sha256` from
+   the [release page](https://github.com/jeanoperario0-sketch/daybook/releases/latest):
+   - Windows (PowerShell): `Get-FileHash daybook.apk`
+   - macOS or Linux: `shasum -a 256 daybook.apk`
+3. Open the downloaded file. Android asks you to allow installs from your browser or file
    manager the first time: allow it for that app, then go back and tap **Install**.
-5. Open Daybook, set your PIN and write down your recovery key.
+4. Open Daybook, set your PIN and write down your recovery key.
+
+Android always asks for that one **Install** tap: no website can install an app without it.
 
 Daybook asks for the microphone only when you record a voice note, and uses the camera app when
 you take a photo.
@@ -87,7 +91,7 @@ you take a photo.
 
 With Obtainium, updates install automatically (see above). To update by hand:
 
-1. Download the new `daybook-<version>.apk` from the releases page.
+1. Open <https://jeanoperario0-sketch.github.io/daybook/install/> and tap **Download for Android** again: it downloads the newest version.
 2. Open it and tap **Update**. **Do not uninstall Daybook first**: uninstalling deletes its data.
 3. Open Daybook and unlock it. Your entries, photos, voice notes and settings are kept.
 

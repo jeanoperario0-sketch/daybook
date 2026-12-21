@@ -77,7 +77,9 @@ apksigner verify --print-certs -v app-release.apk   # v2/v3 verified, signer CN=
 aapt2 dump badging app-release.apk                   # id, versionCode, versionName, permissions
 ```
 
-Copy it to `daybook-<version>.apk` and write its SHA-256 to `daybook-<version>.apk.sha256`.
+Copy it to `daybook.apk` and write its SHA-256 to `daybook.apk.sha256`. The name never
+changes: the install page and Obtainium download
+`releases/latest/download/daybook.apk`, which always points at the newest release.
 
 ## Verify before publishing
 
@@ -103,10 +105,10 @@ Record the results in the release report.
    to GitHub Pages.
 4. Tag `vx.y.z` on that commit and push the tag.
 5. Create the GitHub release from the tag with `RELEASE_NOTES.md` as its text and attach
-   `daybook-x.y.z.apk` and its `.sha256`:
+   `daybook.apk` and its `.sha256`:
 
    ```sh
-   gh release create vx.y.z daybook-x.y.z.apk daybook-x.y.z.apk.sha256 \
+   gh release create vx.y.z daybook.apk daybook.apk.sha256 \
      --title "Daybook x.y.z" --notes-file RELEASE_NOTES.md --verify-tag
    ```
 

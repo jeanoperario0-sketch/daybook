@@ -1,11 +1,42 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { copyFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import QRCode from 'qrcode';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import packageJson from './package.json' with { type: 'json' };
 import { manifest } from './src/pwa/manifest.ts';
+
+/** Where Daybook is published. The install page links to the newest release from here. */
+const REPOSITORY_URL = 'https://github.com/jeanoperario0-sketch/daybook';
+const SITE_URL = 'https://jeanoperario0-sketch.github.io/daybook/';
+/** A stable name, so this link always downloads the newest release. */
+const LATEST_APK_URL = `${REPOSITORY_URL}/releases/latest/download/daybook.apk`;
+
+/**
+ * Fills in the install page (install/index.html): the download link, the
+ * Obtainium link that keeps the app updated, the version and a QR code of the
+ * page itself for people reading it on a computer.
+ */
+const installPage = (): Plugin => ({
+  name: 'daybook-install-page',
+  async transformIndexHtml(html, context) {
+    if (!context.path.includes('/install/')) return html;
+    const qr = await QRCode.toString(`${SITE_URL}install/`, {
+      type: 'svg',
+      margin: 0,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#1e3b3fff', light: '#00000000' },
+    });
+    return html
+      .replaceAll('%DAYBOOK_APK_URL%', LATEST_APK_URL)
+      .replaceAll('%DAYBOOK_OBTAINIUM_URL%', `obtainium://add/${REPOSITORY_URL}`)
+      .replaceAll('%DAYBOOK_REPO_URL%', REPOSITORY_URL)
+      .replaceAll('%DAYBOOK_VERSION%', packageJson.version)
+      .replace('%DAYBOOK_QR%', qr.replace('<svg', '<svg aria-hidden="true"'));
+  },
+});
 
 /**
  * The build number for a version: major × 10000 + minor × 100 + patch, so
@@ -89,6 +120,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     securityPolicy(mode),
+    installPage(),
     pagesFallback(),
     react(),
     tailwindcss(),
@@ -105,6 +137,8 @@ export default defineConfig(({ mode }) => ({
         // The SQLite WebAssembly module is about 1 MB; precache it so the app opens offline.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
+        // The install page is its own document, not a screen of the app.
+        navigateFallbackDenylist: [/\/install\//],
         cleanupOutdatedCaches: true,
         // Take control of the page on the first install, so Daybook works offline without a
         // reload. An update still waits: it activates only once Daybook locks or the person
@@ -123,6 +157,14 @@ export default defineConfig(({ mode }) => ({
     // No source maps in shipped builds: they would double the download and the APK's web files.
     sourcemap: false,
     rolldownOptions: {
+      // The web build also ships the install page; the Android app does not need it.
+      input:
+        mode === 'android'
+          ? { app: resolve(import.meta.dirname, 'index.html') }
+          : {
+              app: resolve(import.meta.dirname, 'index.html'),
+              install: resolve(import.meta.dirname, 'install/index.html'),
+            },
       output: {
         // React and the router change far less often than the app: a chunk of
         // their own stays cached across app updates and keeps the entry small.

@@ -310,6 +310,10 @@ See [SECURITY.md](SECURITY.md) for the key hierarchy, PIN and recovery design, a
   `basename` follows `import.meta.env.BASE_URL`, and the manifest's `id`, `start_url` and
   `scope` are relative (`./`), so one build works at any folder. A `404.html` copy of the shell
   answers deep links on a first visit. Deployment: `.github/workflows/pages.yml`.
+- Install page: `apps/web/install/index.html`, a second Vite entry (web builds only) styled as
+  the cover, filled in at build time with the stable APK link, an `obtainium://` link and a QR
+  code of the page. The service worker's `navigateFallbackDenylist` keeps it from being
+  answered with the app shell.
 - Version: `APP_VERSION` and `APP_BUILD` are defined at build time from
   `apps/web/package.json`; Settings shows them with the schema version. See
   [RELEASING.md](RELEASING.md).

@@ -122,3 +122,9 @@ test('screens with records pass WCAG 2.1 AA checks (dark theme)', async ({ page 
   test.info().annotations.push({ type: 'axe', description: JSON.stringify(findings) });
   expect(findings).toEqual([]);
 });
+
+test('the install page passes WCAG 2.1 AA checks', async ({ page }) => {
+  await page.goto('/install/');
+  await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
+  expect(await audit(page, 'install', 'cover')).toEqual([]);
+});

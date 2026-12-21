@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Install Daybook on your Android phone: a private journal, lists and habits that stay on your device."
+    />
+    <meta name="theme-color" content="#1e3b3f" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Install Daybook</title>
+    <link rel="stylesheet" href="./install.css" />
+  </head>
+  <body>
+    <span class="ribbon" aria-hidden="true"></span>
+    <main class="page">
+      <header class="masthead">
+        <img class="mark" src="/logo.svg" alt="" width="64" height="64" />
+        <h1>Daybook</h1>
+        <p class="lede">
+          Your journal, lists, calendar and habits in one private place. Everything stays on your
+          phone, encrypted, and works without internet.
+        </p>
+      </header>
+
+      <section class="get" aria-labelledby="get-title">
+        <h2 id="get-title" class="sr-only">Install on Android</h2>
+        <a class="download" href="%DAYBOOK_APK_URL%" download>Download for Android</a>
+        <p class="meta">Version %DAYBOOK_VERSION% · Android 8 or later · free</p>
+
+        <ol class="steps">
+          <li><span>Open the downloaded file from the notification or your Downloads.</span></li>
+          <li>
+            <span
+              >The first time only, Android asks to allow installs from your browser. Allow it, then
+              go back.</span
+            >
+          </li>
+          <li>
+            <span>Tap <strong>Install</strong>, open Daybook and choose your PIN.</span>
+          </li>
+        </ol>
+      </section>
+
+      <section class="updates" aria-labelledby="updates-title">
+        <h2 id="updates-title">Get updates automatically</h2>
+        <p>
+          Install Daybook through Obtainium, a free app that keeps it up to date by itself. Daybook
+          never goes online; Obtainium fetches new versions for it.
+        </p>
+        <div class="row">
+          <a class="secondary" href="%DAYBOOK_OBTAINIUM_URL%">Add to Obtainium</a>
+          <a class="quiet" href="https://github.com/ImranR98/Obtainium/releases/latest"
+            >Get Obtainium first</a
+          >
+        </div>
+      </section>
+
+      <aside class="scan" aria-labelledby="scan-title">
+        <h2 id="scan-title">On a computer?</h2>
+        <p>Scan this with your phone's camera to open this page there.</p>
+        <div class="qr" role="img" aria-label="QR code for this page">%DAYBOOK_QR%</div>
+      </aside>
+
+      <footer class="foot">
+        <a href="../">Use Daybook in your browser instead</a>
+        <a href="%DAYBOOK_REPO_URL%/blob/main/INSTALL.md">Install and update guide</a>
+        <a href="%DAYBOOK_REPO_URL%/releases/latest">Checksums and all versions</a>
+      </footer>
+    </main>
+  </body>
+</html>

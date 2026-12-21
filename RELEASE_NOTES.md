@@ -10,8 +10,8 @@ without an internet connection.
 
 - **On the web:** open <https://jeanoperario0-sketch.github.io/daybook/> and install it from
   your browser's menu ("Install Daybook" or "Add to Home screen").
-- **On Android:** download `daybook-1.0.0.apk` from this release and install it. Check its
-  SHA-256 against `daybook-1.0.0.apk.sha256` first.
+- **On Android:** open <https://jeanoperario0-sketch.github.io/daybook/install/> on your phone and tap **Download for Android**, or download
+  `daybook.apk` from this release (its SHA-256 is in `daybook.apk.sha256`).
 
 Step-by-step instructions: [INSTALL.md](INSTALL.md). How to use Daybook:
 [USER_GUIDE.md](USER_GUIDE.md).

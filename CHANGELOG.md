@@ -17,7 +17,9 @@ went into it. Release notes for people using Daybook: [RELEASE_NOTES.md](RELEASE
   section in Settings with version, build, data format and how Daybook is running; a notice
   when a new web version is waiting, with **Install now**; web updates install automatically
   as soon as Daybook locks; GitHub Pages hosting under
-  `/daybook/` with a fallback page for deep links; GitHub Actions for checks and deployment.
+  `/daybook/` with a fallback page for deep links; an install page (`/daybook/install/`) with a
+  one-tap Android download, an "Add to Obtainium" link for automatic updates and a QR code for
+  computers; GitHub Actions for checks and deployment.
 - Android: permanent application id `io.github.jeanoperario0_sketch.daybook`, release
   signing (APK Signature Scheme v2 and v3) from a keystore kept outside the repository, the
   Daybook icon as an adaptive and themed icon, a bookcloth launch screen, and a separate

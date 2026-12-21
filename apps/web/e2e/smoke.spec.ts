@@ -104,3 +104,21 @@ test('serves a valid web app manifest and registers a service worker', async ({
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
   expect(scope).toBe('http://localhost:4173/');
 });
+
+test('serves the install page with a link to the newest Android app', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20_000 });
+  // The service worker must hand the install page through, not answer with the app.
+  await page.goto('/install/');
+  await expect(page).toHaveTitle('Install Daybook');
+  await expect(page.getByRole('link', { name: 'Download for Android' })).toHaveAttribute(
+    'href',
+    'https://github.com/jeanoperario0-sketch/daybook/releases/latest/download/daybook.apk',
+  );
+  await expect(page.getByRole('link', { name: 'Add to Obtainium' })).toHaveAttribute(
+    'href',
+    'obtainium://add/https://github.com/jeanoperario0-sketch/daybook',
+  );
+  await page.getByRole('link', { name: 'Use Daybook in your browser instead' }).click();
+  await expect(page.getByRole('heading', { name: /Choose a PIN|Daybook is locked/ })).toBeVisible();
+});

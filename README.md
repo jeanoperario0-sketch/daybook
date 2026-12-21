@@ -5,8 +5,8 @@ calendar, mood tracker, habits and goals in one app. It runs in the browser, ins
 Progressive Web App (PWA), and ships to Android through Capacitor. There is no backend: data
 stays on the device.
 
-> **Version 1.0.0.** Use it at <https://jeanoperario0-sketch.github.io/daybook/> or install the
-> Android app from [Releases](https://github.com/jeanoperario0-sketch/daybook/releases/latest);
+> **Version 1.0.0.** Use it at <https://jeanoperario0-sketch.github.io/daybook/>, or get the
+> Android app from <https://jeanoperario0-sketch.github.io/daybook/install/> (one tap on the phone);
 > see [INSTALL.md](INSTALL.md) and the [user guide](USER_GUIDE.md). Data is stored encrypted
 > behind a PIN, with a recovery key. Every area works offline: journal (with photos and voice
 > notes), tasks, grocery lists, calendar events, moods, habits and goals, with a dashboard that

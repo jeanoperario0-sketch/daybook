@@ -1,0 +1,281 @@
+@import '@fontsource/young-serif/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+
+/* The Daybook cover: the same bookcloth, ink and ribbon as the lock screen. */
+:root {
+  --bookcloth: #1e3b3f;
+  --bookcloth-deep: #17302f;
+  --ink: #d9e4e1;
+  --ink-soft: #9fb5b0;
+  --paper: #f3f5f2;
+  --ribbon: #9e2f5d;
+  --ribbon-bright: #e486a9;
+  --rule: rgb(255 255 255 / 0.12);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bookcloth);
+  color: var(--ink);
+  font:
+    1.0625rem/1.6 'Atkinson Hyperlegible',
+    system-ui,
+    sans-serif;
+}
+
+/* The bookmark ribbon hangs from the top edge, as on the cover. */
+.ribbon {
+  position: absolute;
+  top: 0;
+  right: max(1.5rem, calc(50% - 15rem));
+  width: 1.25rem;
+  height: 5.5rem;
+  background: var(--ribbon-bright);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 0.45rem), 0 100%);
+  transform-origin: top;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ribbon {
+    animation: ribbon-drop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+}
+
+@keyframes ribbon-drop {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.page {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: max(3.5rem, env(safe-area-inset-top)) 1.5rem max(2.5rem, env(safe-area-inset-bottom));
+}
+
+.mark {
+  display: block;
+  width: 4rem;
+  height: 4rem;
+}
+
+h1 {
+  margin: 1.25rem 0 0;
+  font:
+    400 clamp(2.75rem, 12vw, 3.5rem) / 1 'Young Serif',
+    Georgia,
+    serif;
+  color: #fff;
+}
+
+.lede {
+  margin: 1rem 0 0;
+  color: var(--ink-soft);
+}
+
+.get {
+  margin-top: 2.25rem;
+}
+
+a {
+  color: inherit;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--ribbon-bright);
+  outline-offset: 3px;
+}
+
+.download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  border-radius: 0.625rem;
+  background: var(--ribbon-bright);
+  color: var(--bookcloth);
+  font-weight: 700;
+  font-size: 1.125rem;
+  text-decoration: none;
+}
+
+.download:hover {
+  background: #eb9db9;
+}
+
+.meta {
+  margin: 0.6rem 0 0;
+  text-align: center;
+  font:
+    0.8125rem/1.4 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--ink-soft);
+}
+
+.steps {
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  border-top: 1px solid var(--rule);
+}
+
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.steps li::before {
+  content: counter(step);
+  font:
+    0.875rem/1.85 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--ribbon-bright);
+}
+
+.steps strong {
+  color: #fff;
+}
+
+h2 {
+  margin: 0;
+  font:
+    400 1.375rem/1.25 'Young Serif',
+    Georgia,
+    serif;
+  color: #fff;
+}
+
+.updates,
+.scan {
+  margin-top: 2.5rem;
+}
+
+.updates p,
+.scan p {
+  margin: 0.5rem 0 0;
+  color: var(--ink-soft);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+}
+
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 0.625rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.secondary:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.quiet {
+  color: var(--ink-soft);
+}
+
+/* Phones get the button; the code is for people reading this on a computer. */
+.scan {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .scan {
+    display: block;
+  }
+}
+
+.qr {
+  width: 10rem;
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--paper);
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.9375rem;
+}
+
+.foot a:first-child {
+  font-weight: 700;
+}
+
+.foot a:not(:first-child) {
+  color: var(--ink-soft);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* On a computer the code is the way onto the phone: it sits beside the steps. */
+@media (min-width: 56rem) and (hover: hover) and (pointer: fine) {
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 30rem) 13rem;
+    column-gap: 4rem;
+    max-width: 51rem;
+  }
+
+  .page > * {
+    grid-column: 1;
+  }
+
+  .page > .scan {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: start;
+    position: sticky;
+    top: 3.5rem;
+    margin-top: 5.25rem;
+  }
+
+  .qr {
+    width: 100%;
+  }
+
+  .ribbon {
+    right: calc(50% - 25.5rem);
+  }
+}
