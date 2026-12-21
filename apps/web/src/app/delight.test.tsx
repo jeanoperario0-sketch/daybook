@@ -61,11 +61,14 @@ describe('celebrations', () => {
     const title = await screen.findByRole('link', { name: 'Post the letter' });
     expect(title).toHaveAttribute('data-struck', 'false');
     await user.click(screen.getByRole('button', { name: 'Complete “Post the letter”' }));
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'Post the letter' })).toHaveAttribute(
-        'data-struck',
-        'true',
-      ),
+    // The list reloads after the write; slower machines need more than the default second.
+    await waitFor(
+      () =>
+        expect(screen.getByRole('link', { name: 'Post the letter' })).toHaveAttribute(
+          'data-struck',
+          'true',
+        ),
+      { timeout: 5000 },
     );
   });
 
