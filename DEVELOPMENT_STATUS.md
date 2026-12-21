@@ -1,12 +1,17 @@
 # Daybook development status
 
-**Current phase:** Phase 8 (Full system quality assurance): complete, awaiting approval
+**Current phase:** Phase 9 (Production deployment and release): complete, Daybook 1.0.0 released
 **Last updated:** 2026-12-21
-**Branch:** `feature/phase-8-qa` (from `feature/phase-7-backup`, not merged)
+**Branch:** `release/1.0.0`, merged to `main`; tag `v1.0.0`
 
 Security design, platform limitations and unresolved risks: [SECURITY.md](SECURITY.md).
-Phases 3 to 7 were approved on 2026-12-21; their acceptance evidence is in the Git history of
+Phases 3 to 8 were approved on 2026-12-21; their acceptance evidence is in the Git history of
 this file.
+
+## Phase 9: release
+
+Daybook 1.0.0 is published: website, PWA, signed APK and GitHub release. Deliverables and
+verification are in [RELEASE_REPORT.md](RELEASE_REPORT.md).
 
 ## Phase 8: quality assurance
 
@@ -136,9 +141,9 @@ chosen" with nothing else naming the file.
 
 ## Outstanding issues
 
-1. **Run the Android instrumented tests** on a device or emulator. Nothing has run inside the
-   Android app, including the `DaybookFiles` plugin (file writes, free space, "save as") and
-   backup and restore in the APK. The plugin has no instrumented test of its own.
+1. **Run the Android instrumented tests** on a device or emulator. The APK has been installed,
+   upgraded and used by hand on a phone (RELEASE_REPORT.md), but the instrumented tests have not
+   run and the `DaybookFiles` plugin has no instrumented test of its own.
 2. **Backups are built and restored in memory.** A very large collection of attachments needs that
    much free memory, on top of the storage check.
 3. **Backups are not scheduled.** A backup is made only when the person asks; Settings shows the
@@ -152,12 +157,13 @@ chosen" with nothing else naming the file.
 7. **Large databases on the web:** every write rewrites the encrypted database image (SECURITY.md
    limitation 2).
 8. **Unresolved security risks** in [SECURITY.md](SECURITY.md#unresolved-risks).
-9. **Placeholder `appId`**, default Android icons, TypeScript 6.0 pin, no CI, single locale.
+9. TypeScript 6.0 pin, single locale; push events do not start the GitHub workflows (they are
+   started by hand).
 10. **Related changes outside the brief:** `ModuleService` and `JournalService` gained `refresh()`;
     shared service-test helpers moved to `application/src/testing.ts`; `setupPin` accepts an
     existing recovery key; the unused `countRows` helper was not kept.
 
 ## Next step
 
-Phase 9 starts only after explicit approval. Proposed scope is in
+Phase 9 is complete. Later releases follow [RELEASING.md](RELEASING.md); ideas are in
 [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).

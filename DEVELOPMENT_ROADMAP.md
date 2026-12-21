@@ -61,7 +61,12 @@ WCAG 2.1 AA audits in light and dark, a storage and network privacy check, auto-
 3,000-entry performance run, a Content-Security-Policy, and release builds. Carried over: Android
 instrumented tests and a device run.
 
-## Phase 9: Dashboard and release (proposed)
+## Phase 9: Production deployment and release (done)
 
-Live dashboard summaries, export to open formats, scheduled backup reminders, Android release
-signing, store listing, PWA install prompts.
+Daybook 1.0.0: GitHub Pages hosting, automatic PWA updates, signed Android APK with its own icon
+and splash screen, one-tap install page, Obtainium updates, CI. See
+[RELEASE_REPORT.md](RELEASE_REPORT.md).
+
+## Later (proposed)
+
+Live dashboard summaries, export to open formats, scheduled backup reminders, store listing.

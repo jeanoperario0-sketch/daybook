@@ -89,6 +89,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - [USER_GUIDE.md](USER_GUIDE.md): how to use Daybook
 - [RELEASE_NOTES.md](RELEASE_NOTES.md): what is in this release
 - [RELEASING.md](RELEASING.md): versioning, signing, building and publishing a release
+- [RELEASE_REPORT.md](RELEASE_REPORT.md): what 1.0.0 delivers and how it was verified
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, boundaries, platform and UI conventions
 - [SECURITY.md](SECURITY.md): encryption, PIN and recovery design, limitations and known risks
