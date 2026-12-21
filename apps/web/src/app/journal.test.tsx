@@ -247,7 +247,9 @@ describe('calendar', () => {
     const { services, router } = await renderApp('/journal');
     await seed(services, { title: 'Harbour walk', entryDate: day('2026-12-03') });
     await router.navigate('/calendar?date=2026-12-01');
-    const dayButton = await screen.findByRole('button', { name: /3 December, 1 journal entry/ });
+    const dayButton = await screen.findByRole('button', {
+      name: /(3 December|December 3), 1 journal entry/,
+    });
     await user.click(dayButton);
     expect(await screen.findByRole('list', { name: /Entries for/ })).toHaveTextContent(
       'Harbour walk',

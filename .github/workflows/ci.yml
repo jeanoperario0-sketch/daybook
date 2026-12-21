@@ -57,7 +57,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # The runner image ships the Android SDK (ANDROID_HOME); Gradle adds missing platforms.
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @daybook/web android:sync
       # CI has no signing key: the release build here is unsigned and only proves it compiles.
