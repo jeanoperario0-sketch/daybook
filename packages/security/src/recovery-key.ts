@@ -52,9 +52,17 @@ export const generateRecoveryKey = async (): Promise<{ bytes: Bytes; display: st
 
 export type RecoveryKeyParseError = 'format' | 'checksum';
 
-/** Normalizes user input: case, spaces, hyphens and the Crockford look-alikes O→0, I/L→1. */
+/**
+ * Normalizes user input: case, spaces, hyphens and the Crockford look-alikes O→0, I/L→1.
+ * Any dash (en, em, Unicode hyphen, minus) and zero-width space counts as a separator,
+ * since a key copied through a word processor or notes app often comes back with them.
+ */
 export const normalizeRecoveryKey = (input: string): string =>
-  input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  input
+    .toUpperCase()
+    .replace(/[\s\p{Pd}\u2212\u200b-\u200d]/gu, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
 
 export const parseRecoveryKey = async (
   input: string,

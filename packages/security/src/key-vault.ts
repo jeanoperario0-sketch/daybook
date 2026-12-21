@@ -471,6 +471,8 @@ export class KeyVault {
   }
 
   async #unwrapWithPin(doc: VaultDocument, pin: string): Promise<Bytes> {
+    // Argon2id refuses an empty password; it is simply a wrong PIN, counted like any other.
+    if (pin === '') throw new DecryptionError();
     const kek = await derivePinKek(pin, doc.pin.kdf);
     return openBytes(kek, doc.pin.wrappedKey, PIN_WRAP_CONTEXT);
   }

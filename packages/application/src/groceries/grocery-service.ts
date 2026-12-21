@@ -135,6 +135,9 @@ export class GroceryService extends ModuleService {
     name = `${source.name} (copy)`.slice(0, GROCERY_LIST_NAME_MAX),
   ): Promise<ServiceResult<GroceryList>> {
     if (!name.trim()) return invalid('Give the list a name.');
+    if (name.trim().length > GROCERY_LIST_NAME_MAX) {
+      return invalid(`Keep list names under ${GROCERY_LIST_NAME_MAX} characters.`);
+    }
     return this.write(() => this.#repository.duplicateList(source.id, newId, name, this.now()));
   }
 

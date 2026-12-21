@@ -289,6 +289,28 @@ anywhere.
 - The sealed vault is kept in Capacitor Preferences (SharedPreferences). It is ciphertext under the
   Keystore key.
 
+- The `INTERNET` permission stays: the WebView needs it to load the app's own bundled files. No
+  code makes network requests, and the Content-Security-Policy limits connections to the app's
+  own origin.
+- The camera plugin's `FileProvider` (`file_paths.xml`) covers the external and cache folders.
+  The provider is not exported and grants are per file, so another app sees only a file the
+  camera hands it. Narrowing the paths needs a device to test the camera on.
+- `res/xml/config.xml` holds a Cordova `<access origin="*">` line; Capacitor ignores it.
+
+## Content-Security-Policy
+
+Built pages carry a policy (`apps/web/vite.config.ts`) that limits scripts, connections, images,
+media, fonts, workers and the manifest to the app's own origin (`blob:` and `data:` for images
+and media made on the device), closes `object-src`, `base-uri` and `form-action`, and allows
+WebAssembly to start (`wasm-unsafe-eval`) for SQLite. Inline styles are allowed for the UI
+library's positioning. A script injected through some future bug could not load code from
+elsewhere or send data anywhere. The theme script that runs before first paint is a file
+(`public/theme-boot.js`), so inline scripts stay forbidden on the web.
+
+The Android build (`vite build --mode android`, used by `android:sync`) also allows inline
+scripts, because Capacitor injects its native bridge into the page as an inline script. The
+policy was not tried on a device.
+
 ## Logging
 
 - ESLint `no-console` is an error everywhere in app code.

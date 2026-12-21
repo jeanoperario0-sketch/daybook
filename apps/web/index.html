@@ -15,15 +15,7 @@
     <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <title>Daybook</title>
-    <script>
-      // Apply the saved theme before first paint (see src/app/appearance.ts).
-      try {
-        var a = localStorage.getItem('daybook:appearance');
-        var dark =
-          a === 'dark' || (a !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      } catch (e) {}
-    </script>
+    <script src="/theme-boot.js"></script>
   </head>
   <body>
     <div id="root"></div>

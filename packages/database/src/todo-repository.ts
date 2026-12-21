@@ -151,7 +151,10 @@ async function latestCompletion(db: SqlExecutor, taskId: string) {
 async function reopenRow(db: SqlExecutor, row: TaskRow, now: string) {
   const latest = await latestCompletion(db, row.id);
   const repeating = row.repeat_unit !== null;
-  const undoCompletion = latest !== undefined && (repeating || row.status === 'completed');
+  // A cancelled task is only reopened: its last completion is history, not something to undo.
+  const undoCompletion =
+    latest !== undefined &&
+    (row.status === 'completed' || (repeating && row.status !== 'cancelled'));
   if (undoCompletion) {
     await db.execute('DELETE FROM todo_completions WHERE id = ?', [latest.id]);
   }

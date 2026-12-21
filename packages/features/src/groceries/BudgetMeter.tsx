@@ -124,8 +124,10 @@ export function BudgetMeter({ totals, budgetMinor, currency, compact = false }: 
               <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
               <span>
                 <strong>Over budget.</strong> The estimate is{' '}
-                {money(estimatedMinor - budgetMinor, currency)} more than your budget ({usePercent}
-                %). Remove items or raise the budget.
+                {money(estimatedMinor - budgetMinor, currency)} more than your budget
+                {/* A zero budget has no meaningful share: leave the percentage out. */}
+                {Number.isFinite(usePercent) ? ` (${usePercent}%)` : ''}. Remove items or raise the
+                budget.
               </span>
             </p>
           ) : (

@@ -8,6 +8,12 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Added
 
+- Phase 8 quality assurance: [QA_REPORT.md](QA_REPORT.md); edge-case unit tests for core rules
+  and authentication; integration and screen tests for To-Do and Groceries; end-to-end
+  accessibility (axe, WCAG 2.1 AA, light and dark), privacy (storage, network, console) and
+  auto-lock tests; a large-diary performance fixture and browser timing test.
+- A Content-Security-Policy on built pages; the Android build also allows Capacitor's inline
+  bridge script. The pre-paint theme script moved to `public/theme-boot.js`.
 - Phase 7 backup format 2: a random key per backup, sealed to the recovery key and independent of
   the database key; a readable header with format, app and schema versions; a manifest with rows
   per table and each file's size and SHA-256; one record per table. Saved through a "Save as"
@@ -71,6 +77,19 @@ All notable changes to Daybook are recorded here. The format follows
 
 ### Fixed
 
+- Reopening a cancelled repeating task no longer deletes its latest completion or moves its due
+  date back.
+- Journal search builds snippets in one pass per page: a search matching 3,000 entries went from
+  about 330 ms to 30 ms.
+- Ribbon pink on the cover screens meets WCAG AA contrast (4.73:1, was 4.26:1).
+- A timed event ending exactly at midnight no longer shows on the next day, in the calendar or on
+  the dashboard.
+- Amounts with a repeated decimal mark (`1.234.5`) are refused instead of misread.
+- A zero grocery budget no longer shows "(Infinity%)".
+- Journal excerpts no longer cut an emoji in half.
+- Recovery keys pasted with typographic dashes or zero-width spaces are accepted.
+- An empty PIN counts as a wrong PIN instead of raising an error.
+- Duplicating a grocery list refuses a name over 80 characters.
 - A price typed with a leading zero and three decimals ("0.019") is refused instead of being read
   as nineteen.
 - Setup, unlock, recovery and new-recovery-key screens show an error if a step fails unexpectedly,

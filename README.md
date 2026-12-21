@@ -5,7 +5,8 @@ calendar, mood tracker, habits and goals in one app. It runs in the browser, ins
 Progressive Web App (PWA), and ships to Android through Capacitor. There is no backend: data
 stays on the device.
 
-> **Status:** Phase 7 (encrypted backup and restore) is complete and awaiting approval. Data is
+> **Status:** Phase 8 (full system quality assurance) is complete and awaiting approval; results
+> are in [QA_REPORT.md](QA_REPORT.md). Data is
 > stored encrypted behind a PIN, with a recovery key. Every area works offline: journal (with
 > photos and voice notes), tasks, grocery lists, calendar events, moods, habits and goals, with a
 > dashboard that summarises today. Encrypted backups restore with the recovery key alone, on this

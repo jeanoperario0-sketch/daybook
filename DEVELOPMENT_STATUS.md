@@ -1,12 +1,23 @@
 # Daybook development status
 
-**Current phase:** Phase 7 (Encrypted backup and restore): complete, awaiting approval
+**Current phase:** Phase 8 (Full system quality assurance): complete, awaiting approval
 **Last updated:** 2026-12-21
-**Branch:** `feature/phase-7-backup` (from `feature/phase-6-media`, not merged)
+**Branch:** `feature/phase-8-qa` (from `feature/phase-7-backup`, not merged)
 
 Security design, platform limitations and unresolved risks: [SECURITY.md](SECURITY.md).
-Phases 3 to 6 were approved on 2026-12-21; their acceptance evidence is in the Git history of
+Phases 3 to 7 were approved on 2026-12-21; their acceptance evidence is in the Git history of
 this file.
+
+## Phase 8: quality assurance
+
+The full results, defects and acceptance criteria are in [QA_REPORT.md](QA_REPORT.md). In short:
+eleven defects were found (four medium, seven low; none critical or high) and all are fixed with
+regression tests. The medium ones: reopening a cancelled repeating task deleted its last
+completion (data loss); no Content-Security-Policy; journal search slowed with the number of
+matches; cover-screen button contrast below WCAG AA. The Android app still has not run on a
+device or emulator.
+
+The Phase 7 acceptance evidence below is kept for reference.
 
 ## Phase 7 acceptance criteria
 
@@ -148,5 +159,5 @@ chosen" with nothing else naming the file.
 
 ## Next step
 
-Phase 8 starts only after explicit approval. Proposed scope is in
+Phase 9 starts only after explicit approval. Proposed scope is in
 [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).

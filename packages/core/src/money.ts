@@ -47,8 +47,8 @@ export const parseScaled = (text: string, digits: number): number | undefined =>
     const after = value.slice(lastMark + 1);
     const mark = value[lastMark]!;
     const marksOfThatKind = value.split(mark).length - 1;
-    const isDecimal =
-      after.length > 0 && after.length <= digits && (marksOfThatKind === 1 || after.length !== 3);
+    // A decimal mark appears once: "1.234.5" uses it to group too, so it is no number at all.
+    const isDecimal = after.length > 0 && after.length <= digits && marksOfThatKind === 1;
     if (isDecimal && /^\d+$/.test(after)) {
       whole = value.slice(0, lastMark);
       fraction = after;

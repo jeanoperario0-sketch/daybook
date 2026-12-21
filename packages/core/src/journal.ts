@@ -112,7 +112,9 @@ export const flattenText = (text: string): string =>
 export const excerpt = (body: string, maxLength = 160): string => {
   const text = flattenText(body);
   if (text.length <= maxLength) return text;
-  const cut = text.slice(0, maxLength);
+  // Never end on the first half of a surrogate pair (an emoji): it shows as a broken character.
+  const end = /[\uD800-\uDBFF]/.test(text.charAt(maxLength - 1)) ? maxLength - 1 : maxLength;
+  const cut = text.slice(0, end);
   const lastSpace = cut.lastIndexOf(' ');
   return `${(lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 };

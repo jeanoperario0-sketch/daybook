@@ -43,7 +43,7 @@ schema 5; clean-up of removed and orphaned files; an encrypted backup file with 
 and all attachments, restored with the recovery key. Carried over: Android instrumented tests and
 a device run, reminders.
 
-## Phase 7: Encrypted backup and restore (complete, awaiting approval)
+## Phase 7: Encrypted backup and restore (complete)
 
 Backups encrypted independently of the database key (a random key per backup, sealed to the
 recovery key), format 2 with a readable header (format, app and schema versions) and a manifest
@@ -53,7 +53,15 @@ foreign key checks), shows what it would replace, and replaces the data in one t
 after every check, with storage, interruption and failure handling. Restore on a fresh
 installation from the first screen. Carried over: Android instrumented tests and a device run.
 
-## Phase 8: Dashboard and release (proposed)
+## Phase 8: Full system quality assurance (complete, awaiting approval)
+
+Unit, integration, end-to-end, offline, security, accessibility and performance testing across
+every module, with the defects found fixed and a report in [QA_REPORT.md](QA_REPORT.md): axe
+WCAG 2.1 AA audits in light and dark, a storage and network privacy check, auto-lock, a
+3,000-entry performance run, a Content-Security-Policy, and release builds. Carried over: Android
+instrumented tests and a device run.
+
+## Phase 9: Dashboard and release (proposed)
 
 Live dashboard summaries, export to open formats, scheduled backup reminders, Android release
 signing, store listing, PWA install prompts.

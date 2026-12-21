@@ -1,5 +1,6 @@
 import type { EntityId } from './id';
 import { parseLocalDate, type LocalDate } from './local-date';
+import { addDays } from './recurrence';
 
 export type CalendarEventId = EntityId<'calendar-event'>;
 
@@ -70,11 +71,22 @@ export const eventProblem = (event: CalendarEventContent): string | null => {
   return null;
 };
 
+type EventDays = Pick<CalendarEventContent, 'startDate' | 'endDate'> & {
+  readonly endTime?: TimeOfDay | null;
+};
+
+/**
+ * The last day the event occupies. A timed event that ends exactly at
+ * midnight ends on the day before: none of it falls on its end date.
+ */
+const lastDay = (event: EventDays): LocalDate =>
+  event.endTime === '00:00' && event.endDate > event.startDate
+    ? addDays(event.endDate, -1)
+    : event.endDate;
+
 /** True when any part of the event falls on the date. */
-export const eventOnDay = (
-  event: Pick<CalendarEventContent, 'startDate' | 'endDate'>,
-  date: LocalDate,
-) => event.startDate <= date && event.endDate >= date;
+export const eventOnDay = (event: EventDays, date: LocalDate) =>
+  event.startDate <= date && lastDay(event) >= date;
 
 /**
  * The part of a timed event on one day, in minutes after midnight

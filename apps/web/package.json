@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:e2e": "playwright test",
-    "android:sync": "vite build && cap sync android",
-    "android:build": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
+    "android:sync": "vite build --mode android && cap sync android",
+    "android:build": "vite build --mode android && cap sync android && cd android && ./gradlew assembleDebug",
     "android:open": "cap open android"
   },
   "dependencies": {
@@ -35,6 +35,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@capacitor/cli": "^9.2.0",
     "@daybook/database": "workspace:^",
     "@daybook/security": "workspace:^",

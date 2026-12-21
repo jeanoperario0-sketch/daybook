@@ -85,6 +85,8 @@ export interface TestDeviceOptions {
   /** Leave the device at "choose a PIN", as a new installation. */
   readonly fresh?: boolean;
   readonly start?: number;
+  /** Defaults to `fakeImageProcessor`. */
+  readonly images?: ImageProcessor;
 }
 
 /**
@@ -96,6 +98,7 @@ export const createTestDevice = async ({
   flavor = 'web',
   fresh = false,
   start = new Date(2026, 11, 21, 9, 0).getTime(),
+  images = fakeImageProcessor,
 }: TestDeviceOptions = {}) => {
   let now = start;
   const clock: Clock = { now: () => new Date(now) };
@@ -106,7 +109,7 @@ export const createTestDevice = async ({
     createApplicationServices({
       clock,
       security: security.support(),
-      media: { files: store, images: fakeImageProcessor, availableSpace: async () => space },
+      media: { files: store, images, availableSpace: async () => space },
       appVersion: '7.0.0-test',
     });
   const services = build();

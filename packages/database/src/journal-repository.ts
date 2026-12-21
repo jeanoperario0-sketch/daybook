@@ -47,7 +47,6 @@ interface SummaryRow {
   entry_date: string;
   title: string | null;
   body_start: string;
-  snippet: string | null;
   status: string;
   is_favorite: number;
   category_id: string | null;
@@ -315,20 +314,27 @@ export const createJournalRepository = (
     const order = query.sort === 'oldest' ? 'ASC' : 'DESC';
     const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
     const offset = Math.max(query.offset ?? 0, 0);
-    const snippet = fts
-      ? `(SELECT snippet(journal_search, -1, char(2), char(3), '…', 14) FROM journal_search
-           WHERE journal_search MATCH ? AND entry_id = e.id)`
-      : 'NULL';
     const rows = await db.query<SummaryRow>(
       `SELECT e.id, e.entry_date, e.title, substr(e.body, 1, 1000) AS body_start,
-              ${snippet} AS snippet, e.status, e.is_favorite, e.category_id,
-              e.created_at, e.updated_at
+              e.status, e.is_favorite, e.category_id, e.created_at, e.updated_at
          FROM journal_entries e
         WHERE ${where}
         ORDER BY e.entry_date ${order}, e.created_at ${order}
         LIMIT ? OFFSET ?`,
-      [...(fts ? [fts] : []), ...params, limit, offset],
+      [...params, limit, offset],
     );
+    // Snippets for this page in one full-text pass. A per-row subquery repeated the whole
+    // match for every row (entry_id is not indexed), which grew with the number of matches.
+    const snippets = new Map<string, string | null>();
+    if (fts && rows.length > 0) {
+      const found = await db.query<{ entry_id: string; snippet: string | null }>(
+        `SELECT entry_id, snippet(journal_search, -1, char(2), char(3), '…', 14) AS snippet
+           FROM journal_search
+          WHERE journal_search MATCH ? AND entry_id IN (${rows.map(() => '?').join(', ')})`,
+        [fts, ...rows.map((row) => row.id)],
+      );
+      for (const row of found) snippets.set(row.entry_id, row.snippet);
+    }
     const [count] = await db.query<{ total: number }>(
       `SELECT count(*) AS total FROM journal_entries e WHERE ${where}`,
       params,
@@ -342,7 +348,7 @@ export const createJournalRepository = (
       entryDate: row.entry_date as LocalDate,
       title: row.title ?? '',
       excerpt: excerpt(row.body_start),
-      snippet: row.snippet,
+      snippet: fts ? (snippets.get(row.id) ?? null) : null,
       status: row.status as JournalEntryStatus,
       isFavorite: row.is_favorite === 1,
       categoryId: (row.category_id as JournalCategoryId | null) ?? null,

@@ -3,6 +3,7 @@ import {
   compareEvents,
   dayOfYear,
   daysInYear,
+  eventOnDay,
   goalProgress,
   MOOD_LABELS,
   timeElapsed,
@@ -207,9 +208,7 @@ function CalendarPanel({ today }: { today: LocalDate }) {
         journal.activity(today, today),
       ]);
       return {
-        todayEvents: week
-          .filter((e) => e.startDate <= today && e.endDate >= today)
-          .sort(compareEvents),
+        todayEvents: week.filter((e) => eventOnDay(e, today)).sort(compareEvents),
         next: week.filter((e) => e.startDate > today).sort(compareEvents)[0],
         tasksDue: calendar.tasks.filter((task) => task.dueDate === today).length,
         entries: activity[0]?.count ?? 0,
