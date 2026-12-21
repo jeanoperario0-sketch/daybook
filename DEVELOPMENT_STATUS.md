@@ -1,6 +1,6 @@
 # Daybook development status
 
-**Current phase:** Phase 4 (To-Do and Groceries): complete, waiting for approval
+**Current phase:** Phase 4 (To-Do and Groceries): complete, approved 2026-12-21
 **Last updated:** 2026-12-21
 **Branch:** `feature/phase-4-productivity` (from `feature/phase-3-journal`, not merged)
 
