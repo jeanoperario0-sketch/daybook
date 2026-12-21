@@ -17,3 +17,18 @@ export const formatWait = (ms: number): string => {
 /** A thrown failure, such as a part of the app that could not be fetched while offline. */
 export const unexpectedFailureMessage =
   'Part of Daybook could not load. Go online once so Daybook can finish installing, then try again.';
+
+/**
+ * The same message with the error's own name and text appended, so a
+ * screenshot shows what failed. Errors here come from Daybook's code, the
+ * browser or the Android plugins, and never carry a PIN or key.
+ */
+export const describeUnexpectedFailure = (error: unknown): string => {
+  const detail =
+    error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : typeof error === 'string'
+        ? error
+        : 'unknown error';
+  return `${unexpectedFailureMessage} (${detail.slice(0, 160)})`;
+};

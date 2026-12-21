@@ -5,7 +5,7 @@ import { RestoreLedger } from '../backup/RestoreLedger';
 import { useServices } from '../shared/services-context';
 import { CoverLayout } from './CoverLayout';
 import { CreatePinSteps } from './CreatePinSteps';
-import { pinProblemMessage, unexpectedFailureMessage } from './messages';
+import { describeUnexpectedFailure, pinProblemMessage } from './messages';
 import { nextFrame } from './use-now';
 
 /** First run: choose a PIN. The recovery key is shown next, by RecoveryKeyFlow. */
@@ -29,11 +29,15 @@ export function SetupFlow({ onStart, onRecoveryKey, onRestored, onFailed }: Setu
     setError(null);
     onStart();
     await nextFrame();
-    const outcome = await lock.setupPin(pin).catch(() => null);
+    let failure: unknown = null;
+    const outcome = await lock.setupPin(pin).catch((error: unknown) => {
+      failure = error;
+      return null;
+    });
     if (outcome?.ok) return onRecoveryKey(outcome.recoveryKey);
     setBusy(false);
     onFailed();
-    if (!outcome) setError(unexpectedFailureMessage);
+    if (!outcome) setError(describeUnexpectedFailure(failure));
     else if (outcome.reason === 'weak-pin') setError(pinProblemMessage[outcome.problem]);
     else setError('Daybook is open in another tab. Close it there, then try again.');
   };
@@ -119,11 +123,17 @@ function RestoreOnNewDevice({
     setPinError(null);
     onStart();
     await nextFrame();
-    const outcome = await lock.setupPin(pin, { recoveryKey: chosen.recoveryKey }).catch(() => null);
+    let failure: unknown = null;
+    const outcome = await lock
+      .setupPin(pin, { recoveryKey: chosen.recoveryKey })
+      .catch((error: unknown) => {
+        failure = error;
+        return null;
+      });
     if (outcome?.ok) return restore(chosen);
     setBusy(false);
     onFailed();
-    if (!outcome) setPinError(unexpectedFailureMessage);
+    if (!outcome) setPinError(describeUnexpectedFailure(failure));
     else if (outcome.reason === 'weak-pin') setPinError(pinProblemMessage[outcome.problem]);
     else if (outcome.reason === 'busy') {
       setPinError('Daybook is open in another tab. Close it there, then try again.');

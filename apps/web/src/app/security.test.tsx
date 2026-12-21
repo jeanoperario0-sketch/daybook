@@ -66,7 +66,9 @@ describe('lock screen', () => {
     // For example, the PIN code's module could not be fetched while offline.
     vi.spyOn(lock, 'unlock').mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await user.type(screen.getByLabelText('PIN'), TEST_PIN);
-    expect(await screen.findByText(/Part of Daybook could not load/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Part of Daybook could not load.*\(TypeError: Failed to fetch\)/),
+    ).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('PIN')).toBeEnabled());
   });
 
